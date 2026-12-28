@@ -1,32 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Movera">
-  <!--
-    The Movera mark: a goniometer, the hinged degree-marked protractor a
-    physiotherapist holds against a joint.
-
-    The same drawing as <MoveraMark> in src/components/MoveraLogo.tsx - pivot,
-    fixed arm, moving arm, arc - on the brand-600 tile that component uses. The
-    glyph paths are kept in their original 24x24 coordinate space via a nested
-    <svg> so the two cannot drift apart: a change to the component's paths can
-    be pasted straight in here.
-
-    Two deliberate differences from the component, both for legibility at
-    16px: the stroke is a little heavier, and the arc sits at 0.7 rather than
-    0.55 opacity, below which it disappears entirely in a browser tab.
-
-    The tile carries its own background, so this reads correctly against both
-    a light and a dark browser chrome without a second themed asset.
-  -->
-  <rect width="64" height="64" rx="14" fill="#1c6660"/>
-  <svg x="11.5" y="9.5" width="42" height="42" viewBox="0 0 24 24"
-       fill="none" stroke="#ffffff" stroke-width="2.4"
-       stroke-linecap="round" stroke-linejoin="round">
-    <!-- the arc between the arms - the measurement itself -->
-    <path d="M15 18 A 9 9 0 0 0 11.4 10.8" opacity="0.7"/>
-    <!-- fixed arm -->
-    <path d="M6 18 H 19"/>
-    <!-- moving arm -->
-    <path d="M6 18 L 15.2 7.4"/>
-    <!-- pivot -->
-    <circle cx="6" cy="18" r="1.9" fill="#ffffff" stroke="none"/>
-  </svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 -46.5 198 198">
+  <!-- The Movera symbol, the same drawing as <MoveraMark>. Transparent. -->
+  <g fill="#74c198">
+    <path d="M9 41C14 21 31 8 53 8C74 8 86 21 102 38L90 51.5C80 41 75 37 69 32C60 25 51 23 42 23C27 23 16 31 9 41Z"/>
+    <path d="M114.3 54.2C120 60 126 66.5 133 72.5C142 81 151 84 163 84C178 84 190 77 196.5 62C192 84 175 98 153 98C131 98 118 85 103 67.6Z"/>
+  </g>
+  <g fill="#2d684d">
+    <path d="M69 32C60 24 52 20 42 20C22 20 8 34 8 54C8 79 27 98 52 98C76 98 88 83 100 69.5L114.6 51.5C115.3 49.5 115.2 47 116.8 44C117.2 33 121 22 131 13.5C121 18 112 28 101.5 39.5L87 56C77 68 68 80 52 80C37 80 25 68 25 53C25 38 37 26 52 26C59 26 64 28.5 69 32Z"/>
+    <path d="M180 18C184 19 197.5 34 197.5 53C197.5 71 183 86 163 86C151 86 141 81 133 72.5C139 77 145 80 153 80C168 80 180 68 180 53C180 45 177 38.5 172 34.5C170.5 33 170.3 31.5 170.8 30C172.5 25 176 20.5 178.8 18.3C179.2 18 179.6 17.9 180 18Z"/>
+  </g>
+  <path d="M116 49.5C114.5 35 119 22 131 13.5C144 6.5 162 6 179 13C169.5 14.5 171.5 22 165 32C156 46.5 144 50.5 123 49.5C127 39 137 28 150 22C136 23.5 124 34 116 49.5Z" fill="#74c198"/>
 </svg>

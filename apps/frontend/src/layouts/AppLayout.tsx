@@ -8,15 +8,20 @@ import {
 } from 'react-router-dom';
 import { api } from '../api/client';
 import { MoveraBrand, MoveraMark } from '../components/MoveraLogo';
-import { PoseFigure } from '../components/PoseFigure';
+import { DigitalHuman } from '../components/digital-human/DigitalHuman';
 import {
   usePageTransition,
   useScrolled,
   useScrollProgress,
 } from '../components/motion';
+import { MotionBackground } from '../components/MotionBackground';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { Badge, Button } from '../components/ui';
 import { useAuthStore } from '../stores/authStore';
+import { pickWelcomeTitle } from './welcomeTitles';
+
+/** Chosen once per page load, so it holds still while someone is reading. */
+const WELCOME_TITLE = pickWelcomeTitle();
 
 interface NavItem {
   to: string;
@@ -219,12 +224,7 @@ export function AppLayout() {
 
       <footer className="mt-8 border-t border-ink-200">
         <div className="mx-auto max-w-6xl px-4 py-8">
-          <div className="flex items-center gap-2">
-            <MoveraMark size="sm" />
-            <p className="text-xs font-medium text-ink-600">
-              Rehabilitation monitoring
-            </p>
-          </div>
+          <MoveraMark size="sm" />
           <p className="mt-3 max-w-prose text-xs leading-relaxed text-ink-500">
             Academic prototype for rehabilitation support. Not a medical device,
             not clinically certified, and not a substitute for professional
@@ -241,14 +241,20 @@ export function AppLayout() {
  * The signed-out shell.
  *
  * The right-hand panel carries the only motion in the application that nobody
- * asked for: a figure performing a shoulder abduction, tracked exactly as the
- * live session tracks a patient. It is there because this is the one screen
- * where a visitor has no idea what the product does, and showing them is
- * faster and more honest than a paragraph claiming it.
+ * asked for: a digital human working through a few shoulder exercises, with its
+ * range measured as the live session measures a patient's. It is there because
+ * this is the one screen where a visitor has no idea what the product does, and
+ * showing them is faster and more honest than a paragraph claiming it.
  */
 export function AuthLayout() {
+  const { pathname } = useLocation();
+  const isLogin = pathname === '/login';
+
   return (
-    <div className="grid min-h-full lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+    <div
+      className={`grid min-h-full lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] ${isLogin ? 'login-page relative isolate' : ''}`}
+    >
+      {isLogin && <MotionBackground />}
       <div className="relative flex items-center justify-center px-6 py-12">
         {/*
           The theme control has to be reachable before anyone signs in - the
@@ -259,13 +265,32 @@ export function AuthLayout() {
         <ThemeToggle className="absolute right-4 top-4" />
 
         <div className="w-full max-w-sm">
-          <div className="mb-8 flex items-center gap-3">
-            <MoveraMark size="lg" />
-            <span className="type-display text-[26px] text-ink-900">
-              Movera
-            </span>
+          {/*
+            Below the two-column width the panel is gone, so the figure moves
+            here. Sign-in only, and only where the form still fits under it.
+          */}
+          {isLogin && (
+            <DigitalHuman className="mb-6 h-60 w-full lg:hidden [@media(max-height:759px)]:hidden" />
+          )}
+          <div className="relative isolate">
+            {/*
+              The glass sits behind the form and reaches past it, rather than
+              wrapping it in padding, so nothing on the page moves to fit it.
+            */}
+            {isLogin && (
+              <div
+                aria-hidden="true"
+                className="login-card absolute -inset-x-4 -inset-y-5 -z-10 sm:-inset-x-8 lg:-inset-y-8"
+              />
+            )}
+            <div className="mb-8 flex items-center gap-3">
+              <MoveraMark size="lg" />
+              <span className="type-display text-[26px] text-ink-900">
+                Movera
+              </span>
+            </div>
+            <Outlet />
           </div>
-          <Outlet />
         </div>
       </div>
 
@@ -277,75 +302,26 @@ export function AuthLayout() {
         gives the movement the top of the panel to happen in and leaves the
         copy a clear field underneath - which also reads in the order it should
         be read: see what it does, then read what it is.
+
+        The figure takes whatever height the words leave, so the two can never
+        overlap however short the window is.
       */}
-      <div className="relative hidden overflow-hidden bg-stage px-12 py-14 lg:flex lg:flex-col lg:justify-end">
-        {/*
-          A single soft light behind the figure. The one gradient in the
-          application, and it is doing a job: it seats the figure in space and
-          pulls the eye to it before the copy.
-        */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-[radial-gradient(110%_75%_at_72%_38%,var(--color-stage-glow)_0%,var(--color-stage)_62%)]"
-        />
-
-        <PoseFigure className="pointer-events-none absolute inset-x-0 top-[3%] mx-auto h-[54%] w-auto text-brand-400" />
+      <div
+        className={`${isLogin ? '' : 'auth-panel'} relative hidden overflow-hidden px-12 pb-14 pt-6 lg:flex lg:flex-col`}
+      >
+        <DigitalHuman className="-mx-12 -mt-6 mb-4 h-0 min-h-64 w-[calc(100%+6rem)] grow" />
 
         {/*
-          A scrim under the copy.
-
-          The figure's legs reach into the top of the text on a short window.
-          Fading the ground back to solid from the bottom keeps the words
-          unambiguously first without shrinking the figure until it says
-          nothing.
+          Two short lines, centred under the figure. The height is reserved so
+          the figure keeps its size, which is whatever this block leaves it.
         */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 h-1/2 bg-[linear-gradient(0deg,var(--color-stage)_18%,rgb(11_18_17/0.82)_52%,transparent_100%)]"
-        />
-
-        <div className="relative max-w-sm">
-          <h2 className="type-display text-[32px] leading-[1.15] text-white">
-            Rehabilitation exercises, guided by your own camera.
+        <div className="relative min-h-[340.7px] text-center xl:min-h-[316.3px]">
+          <h2 className="type-display text-[32px] leading-[1.15] text-ink-900">
+            {WELCOME_TITLE}
           </h2>
-          <p className="mt-4 text-[15px] leading-relaxed text-stage-200">
-            {/* "counts your repetitions" was true of every exercise until
-                postural work arrived, which is measured in time held instead. */}
-            Your physiotherapist prescribes the programme. Movera watches your
-            form as you exercise, tracks your progress through it, and shares
-            the results with your therapist.
+          <p className="mt-3 text-[15px] text-ink-700">
+            Guided by your camera. No video is recorded.
           </p>
-
-          {/*
-            A definition list, not a bulleted sales list. Each line answers a
-            question a patient actually asks before they let an application
-            turn their camera on, so the question is printed alongside the
-            answer instead of being guessed at.
-          */}
-          <dl className="mt-10 space-y-4 border-l border-white/15 pl-5">
-            <div>
-              <dt className="text-sm font-medium text-white">
-                What you need
-              </dt>
-              <dd className="mt-0.5 text-sm text-stage-300">
-                An ordinary webcam. No extra hardware, no wearables.
-              </dd>
-            </div>
-            <div>
-              <dt className="text-sm font-medium text-white">
-                What happens to the video
-              </dt>
-              <dd className="mt-0.5 text-sm text-stage-300">
-                Frames are analysed and discarded. Nothing is recorded.
-              </dd>
-            </div>
-            <div>
-              <dt className="text-sm font-medium text-white">Who can see it</dt>
-              <dd className="mt-0.5 text-sm text-stage-300">
-                Only the physiotherapist linked to your account.
-              </dd>
-            </div>
-          </dl>
         </div>
       </div>
     </div>

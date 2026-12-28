@@ -906,7 +906,7 @@ function Console({
       */}
       <header className="sticky top-0 z-20 border-b border-white/10 bg-stage/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
-          <MoveraMark size="sm" tone="light" />
+          <MoveraMark size="sm" />
           {bar ?? (
             <p className="type-display text-[15px] text-white">Session</p>
           )}

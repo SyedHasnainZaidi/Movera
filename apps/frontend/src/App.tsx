@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { BrowserRouter } from 'react-router-dom';
+import { LogoPopup } from './components/LogoPopup';
 import { AppRoutes } from './routes';
 import { useAuthStore } from './stores/authStore';
 import { syncThemeToDocument, watchSystemTheme } from './stores/themeStore';
@@ -42,6 +43,7 @@ export function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <LogoPopup />
       <BrowserRouter>
         <AppRoutes />
       </BrowserRouter>

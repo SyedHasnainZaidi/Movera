@@ -26,8 +26,8 @@
  *      must be able to tell a correct repetition from an incorrect one.
  *   2. Radius encodes level, it is not decoration. Readout < panel < card <
  *      stage.
- *   3. Motion answers a change. Nothing loops for atmosphere except the pose
- *      figure on the sign-in panel, which exists to show what the product does
+ *   3. Motion answers a change. Nothing loops for atmosphere except the
+ *      digital human on the sign-in panel, which exists to show what the product does
  *      before you have an account.
  */
 
@@ -754,98 +754,226 @@ input[type='password']::-ms-clear {
  * Brand mark
  * ------------------------------------------------------------------------ */
 
-/*
- * The goniometer's moving arm opens when the mark is hovered or focused.
- * Articulating is the only thing the instrument does, so it is the only thing
- * the mark does - one small answer to a pointer, not an idle loop.
- */
-.mark-arm {
-  transform-box: view-box;
-  transform-origin: 6px 18px;
-  transition: transform var(--dur-base) var(--ease-limb);
+/* The logo's own two greens. The same in both themes: it is one mark. */
+:root {
+  --logo-deep: #2d684d;
+  --logo-leaf: #74c198;
 }
 
-.brand-link:hover .mark-arm,
-.brand-link:focus-visible .mark-arm {
-  transform: rotate(-15deg);
+.brand-link .movera-mark {
+  transition: transform var(--dur-base) var(--ease-settle);
+}
+
+.brand-link:hover .movera-mark,
+.brand-link:focus-visible .movera-mark {
+  transform: scale(1.05);
+}
+
+/*
+ * The logo drawing itself as Movera opens. Nothing is drawn behind it; the page
+ * waits, invisible, and arrives once the logo has gone.
+ *
+ * Every animation runs from its keyframes to the plain finished logo, so with
+ * reduced motion the logo is simply there.
+ */
+#root {
+  transition: opacity 500ms var(--ease-settle);
+}
+
+[data-logo-popup] #root {
+  opacity: 0;
+  transition: none;
+}
+
+.logo-popup {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition:
+    opacity 500ms ease-in-out,
+    transform 500ms ease-in-out;
+}
+
+.logo-popup[data-leaving] {
+  opacity: 0;
+  transform: scale(1.05);
+}
+
+.logo-popup-float {
+  width: clamp(200px, 40vw, 320px);
+  animation: logo-arrive 2s var(--ease-settle) backwards;
+}
+
+.logo-flow {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+/* Uncovers the ribbon by drawing along the middle of it. */
+.logo-flow-pen {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 38;
+  stroke-dasharray: 1 2;
+  animation: logo-draw 1050ms cubic-bezier(0.4, 0, 0.8, 0.75) backwards;
+}
+
+/* Picks the ribbon up where the first part leaves it, and slows to the leaf. */
+.logo-flow-pen-over {
+  stroke-width: 34;
+  animation: logo-draw 1000ms cubic-bezier(0.2, 0.35, 0.35, 1) 850ms backwards;
+}
+
+.logo-flow-leaf {
+  transform-box: view-box;
+  transform-origin: 116px 50px;
+  animation: logo-unfold 750ms var(--ease-settle) 1450ms backwards;
+}
+
+.logo-flow-light {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 22;
+  stroke-dasharray: 0.13 0.87;
+  opacity: 0;
+  animation: logo-light 1500ms ease-in-out 1500ms infinite;
+}
+
+@keyframes logo-arrive {
+  from {
+    transform: scale(0.9);
+  }
+}
+
+@keyframes logo-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes logo-unfold {
+  from {
+    opacity: 0;
+    transform: rotate(38deg) scale(0.1);
+  }
+}
+
+@keyframes logo-light {
+  from {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+  20%,
+  75% {
+    opacity: 0.45;
+  }
+  to {
+    stroke-dashoffset: -1;
+    opacity: 0;
+  }
 }
 
 /* --------------------------------------------------------------------------
- * Sign-in pose figure
+ * Sign-in digital human
  * ------------------------------------------------------------------------ */
 
 /*
- * The one piece of motion in Movera that nobody triggered.
+ * The one piece of motion in Movera that nobody triggered: a body working
+ * through a few of the shoulder movements in the library. The movement lives in
+ * `components/digital-human`; everything about its colour lives here, so it
+ * follows the theme the way every other surface does.
  *
- * It earns the exception by being the product rather than a decoration of it:
- * a figure performing a shoulder abduction - a real exercise in the library -
- * drawn with the same joints, the same teal and the same line weights as the
- * skeleton the camera puts over a patient during a session. Someone who has
- * never signed in can see what the application does, and someone who has will
- * recognise the view they are about to be in.
- *
- * Rotation happens about the joint above each segment, which is how a limb
- * actually moves. The forearm carries a different easing curve from the upper
- * arm, so it lags very slightly on the way up and catches up at the top - the
- * cheapest possible approximation of a real arm, and the difference between a
- * figure that moves and a figure that swings like a gate.
+ * On light it is drawn in ink - dark teal and forest lines, almost no glow. On
+ * dark it is lit from within. The strengths are plain numbers from 0 up.
  */
-.limb {
-  transform-box: view-box;
+:root {
+  --auth-ground: var(--color-surface);
+  --auth-light: var(--color-brand-100);
+
+  --figure-line: var(--color-brand-700);
+  --figure-highlight: var(--color-good-500);
+  --figure-glow: var(--color-brand-300);
+  --figure-shadow: var(--color-brand-500);
+  --figure-line-strength: 1;
+  --figure-glow-strength: 0.55;
+  --figure-fill-strength: 0.16;
+  --figure-shadow-strength: 0.24;
 }
 
-.arm-upper-left {
-  transform-origin: 74px 78px;
-  animation: abduct-left 7s var(--ease-limb) infinite alternate;
+[data-theme='dark'] {
+  --auth-ground: var(--color-stage);
+  --auth-light: var(--color-stage-glow);
+
+  --figure-line: var(--color-brand-400);
+  --figure-highlight: var(--color-good-300);
+  --figure-glow: var(--color-good-500);
+  --figure-shadow: var(--color-brand-500);
+  --figure-line-strength: 1;
+  --figure-glow-strength: 1;
+  --figure-fill-strength: 0.12;
+  --figure-shadow-strength: 0.3;
 }
 
-.arm-upper-right {
-  transform-origin: 126px 78px;
-  animation: abduct-right 7s var(--ease-limb) infinite alternate;
+/*
+ * The sign-in page's moving background, drawn by `MotionBackground`. Colours
+ * are bare channels because the canvas sets its own opacity per layer; each
+ * glow carries its peak strength after the slash.
+ */
+:root {
+  --motion-ground: #eef7f4;
+  --motion-line: 20 115 96;
+  --motion-glow-1: 72 190 168 / 0.36;
+  --motion-glow-2: 70 165 190 / 0.2;
+  --motion-glow-3: 90 190 130 / 0.2;
+  --glass-fill: rgb(255 255 255 / 0.66);
+  --glass-edge: rgb(20 115 96 / 0.24);
+  --glass-shadow: 0 18px 50px -24px rgb(20 80 68 / 0.35);
 }
 
-.arm-fore-left {
-  transform-origin: 68px 116px;
-  animation: forearm-left 7s ease-in-out infinite alternate;
+[data-theme='dark'] {
+  --motion-ground: #061412;
+  --motion-line: 110 235 200;
+  --motion-glow-1: 24 132 118 / 0.42;
+  --motion-glow-2: 18 96 124 / 0.26;
+  --motion-glow-3: 30 130 82 / 0.22;
+  --glass-fill: rgb(9 28 25 / 0.62);
+  --glass-edge: rgb(110 235 200 / 0.24);
+  --glass-shadow: 0 18px 50px -20px rgb(0 0 0 / 0.6);
 }
 
-.arm-fore-right {
-  transform-origin: 132px 116px;
-  animation: forearm-right 7s ease-in-out infinite alternate;
+.login-page {
+  background-color: var(--motion-ground);
 }
 
-@keyframes abduct-left {
-  from {
-    transform: rotate(4deg);
-  }
-  to {
-    transform: rotate(152deg);
-  }
+.login-card {
+  border: 1px solid var(--glass-edge);
+  border-radius: 16px;
+  background-color: var(--glass-fill);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
 }
 
-@keyframes abduct-right {
-  from {
-    transform: rotate(-4deg);
-  }
-  to {
-    transform: rotate(-152deg);
-  }
+/* A single soft light behind the figure, which seats it in space. */
+.auth-panel {
+  background: radial-gradient(
+    75% 55% at 50% 32%,
+    var(--auth-light) 0%,
+    var(--auth-ground) 100%
+  );
 }
 
-@keyframes forearm-left {
-  from {
-    transform: rotate(-9deg);
-  }
-  to {
-    transform: rotate(14deg);
-  }
+/* A finger can still scroll the page from on top of the figure. */
+.digital-human {
+  touch-action: pan-y;
+  opacity: 0;
+  transition: opacity 900ms var(--ease-settle);
 }
 
-@keyframes forearm-right {
-  from {
-    transform: rotate(9deg);
-  }
-  to {
-    transform: rotate(-14deg);
-  }
+.digital-human[data-ready] {
+  opacity: 1;
 }
