@@ -34,6 +34,11 @@ import {
 } from '../../lib/side';
 import { useFrameSampler } from '../../features/session/useFrameSampler';
 import { usePoseSocket } from '../../features/session/usePoseSocket';
+import { useVoiceCoach } from '../../features/session/voice/useVoiceCoach';
+import {
+  VoiceSettings,
+  VoiceToggle,
+} from '../../features/session/voice/VoiceControls';
 import type {
   AssignmentDetail,
   BodySide,
@@ -119,9 +124,11 @@ export function LiveSessionPage() {
   const feedbackUntilRef = useRef(0);
 
   const camera = useCamera();
+  const voice = useVoiceCoach();
 
   const handlePoseUpdate = useCallback((data: PoseUpdateData) => {
     setPose(data);
+    voice.observe(data);
 
     const worst = [...data.errors].sort(
       (a, b) =>
@@ -145,7 +152,7 @@ export function LiveSessionPage() {
     } else if (now >= feedbackUntilRef.current) {
       setHeldFeedback(null);
     }
-  }, []);
+  }, [voice]);
 
   // Mirror of heldFeedback for use inside the (stable) callback above.
   const heldFeedbackRef = useRef<PoseError | null>(null);
@@ -153,12 +160,13 @@ export function LiveSessionPage() {
 
   const handleRepCompleted = useCallback((data: RepCompletedData) => {
     setLastRep(data);
+    voice.repCompleted(data);
     if (!data.persisted) {
       // A repetition the patient really performed that could not be saved.
       // Surfaced rather than silently dropped.
       setUnpersistedReps((count) => count + 1);
     }
-  }, []);
+  }, [voice]);
 
   const handleSessionReady = useCallback((data: SessionReadyData) => {
     setReady(data);
@@ -181,6 +189,7 @@ export function LiveSessionPage() {
   const handleClosed = (data: SessionClosedData) => {
     if (data.reason !== 'GOAL_REACHED' || autoFinishedRef.current) return;
     autoFinishedRef.current = true;
+    voice.sessionComplete();
     setCompletion(data);
     void finishSession({ automatic: true });
   };
@@ -197,6 +206,29 @@ export function LiveSessionPage() {
     canSend: () => !socket.isBusy(),
     onFrame: socket.sendFrame,
   });
+
+  // --- what the voice needs to know ---------------------------------------
+  const spokenSide = session?.side ?? ready?.side ?? side;
+  useEffect(() => {
+    if (!assignment) return;
+    voice.setContext({
+      slug: assignment.exerciseDetail.slug,
+      side: spokenSide ?? null,
+      sideMode: assignment.exerciseDetail.sideMode ?? 'NONE',
+      repsPerSet: ready?.repsPerSet ?? assignment.repsPerSet,
+    });
+  }, [voice, assignment, spokenSide, ready]);
+
+  // A dropped connection stops the count, and from across the room nothing
+  // looks different. Only while live: every normal ending closes it too.
+  useEffect(() => {
+    if (
+      phase === 'live' &&
+      (socket.status === 'closed' || socket.status === 'error')
+    ) {
+      voice.connectionLost();
+    }
+  }, [phase, socket.status, voice]);
 
   // --- load the assignment ------------------------------------------------
   useEffect(() => {
@@ -293,6 +325,10 @@ export function LiveSessionPage() {
    * already running - otherwise a slow permission prompt would burn most of it.
    */
   const startSession = async () => {
+    // Said here and not when the connection opens: phones only allow a page
+    // to speak if it first does so in direct response to a tap.
+    voice.reset();
+    voice.announce('Get into position');
     setPhase('connecting');
     setFatalError(null);
     setBlocking(null);
@@ -371,6 +407,7 @@ export function LiveSessionPage() {
    */
   const finishSession = async ({ automatic = false } = {}) => {
     if (!session) return;
+    if (!automatic) voice.silence();
     setPhase(automatic ? 'completing' : 'finishing');
     setFatalError(null);
 
@@ -401,6 +438,7 @@ export function LiveSessionPage() {
   };
 
   const cancelSession = async () => {
+    voice.silence();
     sampler.stop();
     socket.disconnect();
     camera.stop();
@@ -622,6 +660,21 @@ export function LiveSessionPage() {
                 </li>
               </ul>
             </li>
+
+            <li
+              className="reveal rounded-panel border border-white/10 bg-white/[0.04] p-5"
+              style={{ ['--reveal-index' as string]: needsSide ? 4 : 3 }}
+            >
+              <StepHeading
+                step={needsSide ? 4 : 3}
+                title="Listen while you exercise"
+              />
+              <div className="mt-2">
+                <VoiceSettings
+                  onTest={() => voice.announce('Keep your back straight')}
+                />
+              </div>
+            </li>
           </ol>
 
           <div
@@ -688,6 +741,7 @@ export function LiveSessionPage() {
           <LiveIndicator connected={socket.status === 'ready'} />
 
           <div className="ml-auto flex shrink-0 gap-2">
+            <VoiceToggle />
             <Button variant="console" onClick={cancelSession}>
               Cancel
             </Button>
