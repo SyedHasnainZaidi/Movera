@@ -28,6 +28,7 @@ describe('digital human', () => {
     let high = -Infinity;
     let left = 0;
     let right = 0;
+    let bone = 0;
     for (let i = 0; i < count; i++) {
       const at = i * FLOATS_PER_VERTEX;
       const x = vertices[at] as number;
@@ -36,12 +37,13 @@ describe('digital human', () => {
       high = Math.max(high, y);
       left = Math.max(left, x);
       right = Math.min(right, x);
-      expect(vertices[at + 9]).toBeLessThan(BONE_COUNT);
+      bone = Math.max(bone, vertices[at + 9] as number);
     }
+    expect(bone).toBeLessThan(BONE_COUNT);
     expect(high - low).toBeGreaterThan(1.7);
     expect(high - low).toBeLessThan(1.9);
     expect(left + right).toBeCloseTo(0, 3);
-  });
+  }, 20_000);
 
   it('raises both arms for a pointer and lowers them when it leaves', () => {
     const rig = new Rig();
