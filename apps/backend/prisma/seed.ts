@@ -297,7 +297,7 @@ async function main(): Promise<void> {
       planId: plan.id,
       patientId: patient1Id,
       therapistId,
-      exerciseId: exercisesBySlug.get('shoulder-raise')!,
+      exerciseId: exercisesBySlug.get('shoulder-abduction')!,
       targetSets: 2,
       repsPerSet: 10,
       difficulty: Difficulty.EASY,
