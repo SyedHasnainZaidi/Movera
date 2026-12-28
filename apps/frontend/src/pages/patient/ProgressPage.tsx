@@ -274,6 +274,13 @@ export function ProgressPage({ patientId }: { patientId?: string }) {
                       {exercise.sessions === 1 ? '' : 's'} ·{' '}
                       {exercise.correctReps}/{exercise.totalReps} good reps
                     </p>
+                    {exercise.range && (
+                      <p className="type-measure mt-0.5 text-xs text-ink-500">
+                        {exercise.range.sessions > 1
+                          ? `Range ${exercise.range.first}° → ${exercise.range.latest}° · best ${exercise.range.best}°`
+                          : `Range ${exercise.range.best}°`}
+                      </p>
+                    )}
                   </div>
                   <span className="type-measure shrink-0 text-sm font-semibold text-ink-700">
                     {exercise.averageScore?.toFixed(1) ?? '—'}

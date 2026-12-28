@@ -401,13 +401,25 @@ def test_complete_cycles_each_count_once(slug, side):
 
 
 @pytest.mark.parametrize("slug", sorted(CASES))
-def test_partial_movement_counts_nothing(slug):
+def test_half_of_what_they_can_do_does_not_count(slug):
+    """The target is the patient's own, so it takes one full repetition to
+    say what "partial" means. (Two short tries in a row then lower it - see
+    test_personal_range.py.)"""
     factory, rest, peak = CASES[slug]
-    config = CONFIGS[slug]["ruleConfig"]["movementStateConfig"]
-    # Stop clearly short of the peak band.
-    short = config["peakAngle"] - (config["peakAngle"] - config["restAngle"]) * 0.35
     runner = Runner(make(slug, "LEFT"))
-    run_cycles(runner, cycle(factory("left"), rest, short), times=3)
+    run_cycles(runner, cycle(factory("left"), rest, peak))
+    assert runner.reps == 1
+    run_cycles(runner, cycle(factory("left"), rest, rest + (peak - rest) * 0.5), times=2)
+    assert runner.reps == 1
+
+
+@pytest.mark.parametrize("slug", sorted(CASES))
+def test_a_token_movement_never_counts(slug):
+    factory, rest, _ = CASES[slug]
+    personal = CONFIGS[slug]["ruleConfig"]["movementStateConfig"]["personalRange"]
+    start = personal.get("reference", 0.0)
+    runner = Runner(make(slug, "LEFT"))
+    run_cycles(runner, cycle(factory("left"), rest, start + personal["floor"] * 0.75), times=4)
     assert runner.reps == 0
 
 
@@ -569,11 +581,11 @@ def test_neck_shoulder_hike_is_flagged():
     assert any("shoulders relaxed" in m for m in runner.messages)
 
 
-def test_knee_extension_incomplete_extension():
+def test_a_knee_that_cannot_straighten_fully_is_not_told_off():
     runner = Runner(make("knee-extension", "LEFT"))
-    run_cycles(runner, cycle(knee_ext_pose("left"), 90.0, 160.0))
-    assert runner.reps == 1
-    assert any("Extend your knee fully" in m for m in runner.messages)
+    run_cycles(runner, cycle(knee_ext_pose("left"), 90.0, 145.0), times=3)
+    assert runner.reps == 3
+    assert not any("Extend your knee fully" in m for m in runner.messages)
 
 
 def test_hip_extension_ignores_forward_lean_and_flags_it():

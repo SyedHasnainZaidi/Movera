@@ -1,0 +1,140 @@
+{
+  "straight-leg-raise": {
+    "sideMode": "NONE",
+    "recommendedView": "SIDE",
+    "ruleConfig": {
+      "version": 1,
+      "requiredLandmarks": [
+        "left_shoulder",
+        "right_shoulder",
+        "left_hip",
+        "right_hip",
+        "left_knee",
+        "right_knee",
+        "left_ankle",
+        "right_ankle"
+      ],
+      "angleDefinitions": {
+        "leftLeg": {
+          "type": "joint",
+          "a": "left_shoulder",
+          "b": "left_hip",
+          "c": "left_ankle"
+        },
+        "rightLeg": {
+          "type": "joint",
+          "a": "right_shoulder",
+          "b": "right_hip",
+          "c": "right_ankle"
+        },
+        "hip": {
+          "type": "min",
+          "of": [
+            "leftLeg",
+            "rightLeg"
+          ]
+        },
+        "leftKnee": {
+          "type": "joint",
+          "a": "left_hip",
+          "b": "left_knee",
+          "c": "left_ankle"
+        },
+        "rightKnee": {
+          "type": "joint",
+          "a": "right_hip",
+          "b": "right_knee",
+          "c": "right_ankle"
+        },
+        "_leftLifted": {
+          "type": "max",
+          "of": [
+            "leftKnee",
+            "leftLeg"
+          ]
+        },
+        "_rightLifted": {
+          "type": "max",
+          "of": [
+            "rightKnee",
+            "rightLeg"
+          ]
+        },
+        "knee": {
+          "type": "min",
+          "of": [
+            "_leftLifted",
+            "_rightLifted"
+          ]
+        },
+        "trunkLean": {
+          "type": "vertical",
+          "upper": "mid_shoulder",
+          "lower": "mid_hip"
+        }
+      },
+      "movementStateConfig": {
+        "primaryAngle": "hip",
+        "direction": "DECREASING",
+        "personalRange": {
+          "floor": 25,
+          "ceiling": 45,
+          "limit": 100,
+          "neutral": [
+            155,
+            180
+          ]
+        },
+        "restAngle": 168,
+        "peakAngle": 145,
+        "hysteresisDeg": 6,
+        "minStateFrames": 2,
+        "cooldownMs": 600,
+        "minRepDurationMs": 900,
+        "maxRepDurationMs": 20000,
+        "cues": {
+          "IDLE": "Lie on your back with one leg bent and the other straight.",
+          "UP": "Keep your knee straight and slowly lift the straight leg.",
+          "GOING_DOWN": "Keep lifting, knee straight.",
+          "DOWN": "Movement completed - now lower your leg slowly.",
+          "GOING_UP": "Lower your leg all the way down, under control.",
+          "REP": "Repetition complete."
+        }
+      },
+      "postureRules": [
+        {
+          "gate": true,
+          "code": "TRUNK_LEAN",
+          "angle": "trunkLean",
+          "min": 65,
+          "joint": "trunk",
+          "message": "Lie flat on your back, side-on to the camera. Counting is paused."
+        },
+        {
+          "gate": true,
+          "code": "KNEE_FLEXED",
+          "angle": "knee",
+          "min": 155,
+          "joint": "knee",
+          "message": "Straighten the knee of the leg you are lifting. Counting is paused."
+        },
+        {
+          "code": "KNEE_FLEXED",
+          "angle": "knee",
+          "when": "always",
+          "min": 160,
+          "joint": "knee"
+        },
+        {
+          "code": "INCOMPLETE_ROM",
+          "angle": "hip",
+          "when": "at_peak",
+          "max": 140,
+          "joint": "hip"
+        }
+      ],
+      "minVisibility": 0.5,
+      "repCorrectnessThreshold": 70
+    }
+  }
+}

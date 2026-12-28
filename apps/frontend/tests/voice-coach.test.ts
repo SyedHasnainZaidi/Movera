@@ -248,6 +248,65 @@ describe('repetitions', () => {
   });
 });
 
+it('tells someone sitting up to lie down for a leg raise', () => {
+  start({ slug: 'straight-leg-raise', side: null, sideMode: 'NONE' });
+  run(1500, {
+    trackingValid: false,
+    errors: [
+      err('TRUNK_LEAN', 'warning', 'Lie flat on your back. Counting is paused.'),
+    ],
+  });
+  expect(speaker.texts).toEqual(['Lie flat on your back']);
+});
+
+describe("the patient's own target", () => {
+  const range = (current: number, target = 40, calibrating = false) => ({
+    range: { current, target, best: 50, calibrating },
+  });
+  const attempt = (furthest: number, target = 40) => {
+    run(300, { movementState: 'GOING_DOWN', ...range(furthest, target) });
+    run(300, { movementState: 'UP', ...range(0, target) });
+  };
+
+  it('asks for a comfortable first repetition, once', () => {
+    run(15_000, { movementState: 'UP', ...range(0, 8, true) });
+    expect(speaker.texts).toEqual(['Go as far as is comfortable']);
+  });
+
+  it('asks for a little more after a try that fell short', () => {
+    attempt(30);
+    expect(speaker.texts).toEqual(['Straighten your knee']);
+  });
+
+  it('says nothing about a sway', () => {
+    attempt(12);
+    expect(speaker.texts).toEqual([]);
+  });
+
+  it('says nothing about a try that got there', () => {
+    run(300, { movementState: 'GOING_DOWN', ...range(30) });
+    run(300, { movementState: 'DOWN', ...range(41) });
+    run(300, { movementState: 'GOING_UP', ...range(30) });
+    run(300, { movementState: 'UP', ...range(0) });
+    expect(speaker.texts).toEqual([]);
+  });
+
+  it('reassures when the target comes down, even if it has to wait', () => {
+    attempt(30);
+    run(1000, { movementState: 'GOING_DOWN', ...range(30) });
+    run(3000, { movementState: 'UP', ...range(0, 24) });
+    expect(speaker.texts).toEqual([
+      'Straighten your knee',
+      "That's fine. Only go as far as is comfortable",
+    ]);
+  });
+
+  it('announces a new best with the count', () => {
+    coach.repCompleted({ ...rep(3), newBest: true });
+    expect(speaker.texts).toEqual(['Three. New best']);
+  });
+});
+
 describe('held positions', () => {
   const hold = (held: number, active = true) => ({
     heldSeconds: held,

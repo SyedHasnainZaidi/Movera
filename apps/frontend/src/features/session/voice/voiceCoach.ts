@@ -46,6 +46,10 @@ const STALLED_MS = 3000;
 const NOT_STARTED_MS = 3000;
 const START_CUE_REPEAT_MS = 12_000;
 const BACK_ON_TRACK_MS = 1000;
+/** Less of the way to the target than this was a sway, not a try. */
+const TRY_SHARE = 0.5;
+/** Advice about a try is no use once the next one is well under way. */
+const AFTER_TRY_MS = 4000;
 
 const NUMBERS = [
   'Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight',
@@ -95,6 +99,13 @@ export class VoiceCoach {
   private shortfall: PoseError | null = null;
   private reachedFullRange = false;
 
+  /** Personal targets. */
+  private saidComfortable = false;
+  private lastTarget: number | null = null;
+  private tryFurthest = 0;
+  private tryReached = false;
+  private afterTry: { eased: boolean; at: number } | null = null;
+
   private holdActive = false;
   private saidHalfway = false;
   private saidTenSeconds = false;
@@ -123,6 +134,11 @@ export class VoiceCoach {
     this.trackingGoodSince = null;
     this.shortfall = null;
     this.reachedFullRange = false;
+    this.saidComfortable = false;
+    this.lastTarget = null;
+    this.tryFurthest = 0;
+    this.tryReached = false;
+    this.afterTry = null;
     this.holdActive = false;
     this.saidHalfway = false;
     this.saidTenSeconds = false;
@@ -155,7 +171,11 @@ export class VoiceCoach {
     const now = this.now();
 
     this.trackRange(pose);
-    const best = this.candidates(pose, now).sort(
+    this.watchTry(pose, now);
+    const best = [
+      ...this.candidates(pose, now),
+      ...this.afterTryLine(now),
+    ].sort(
       (a, b) =>
         b.priority - a.priority ||
         // Between equals, whatever has gone unsaid longest - otherwise two
@@ -176,6 +196,7 @@ export class VoiceCoach {
   }
 
   repCompleted(rep: RepCompletedData): void {
+    this.afterTry = null;
     const shortfall = this.reachedFullRange ? null : this.shortfall;
     this.shortfall = null;
     this.reachedFullRange = false;
@@ -197,7 +218,8 @@ export class VoiceCoach {
         ? spokenNumber(rep.repNumber) +
           (endOfSet
             ? `. Set ${spokenNumber(rep.repNumber / repsPerSet).toLowerCase()} complete`
-            : '')
+            : '') +
+          (rep.newBest ? '. New best' : '')
         : null;
 
     const line = [count, hintDue].filter(Boolean).join('. ');
@@ -245,6 +267,21 @@ export class VoiceCoach {
     }
     if (found.length > 0 || !pose.trackingValid || pose.goalType !== 'REPS') {
       return found;
+    }
+
+    if (
+      pose.range?.calibrating &&
+      pose.movementState === 'UP' &&
+      !this.saidComfortable
+    ) {
+      return [
+        {
+          key: '~comfortable',
+          text: 'Go as far as is comfortable',
+          priority: PRIORITY.CORRECTION,
+          repeatMs: Infinity,
+        },
+      ];
     }
 
     // Nothing is wrong, but nothing is happening either.
@@ -309,6 +346,59 @@ export class VoiceCoach {
     else this.reachedFullRange = true;
   }
 
+  /**
+   * Feedback on a try that did not reach the patient's own target.
+   *
+   * It is over before any fault could outlast PERSIST_MS, and no repetition
+   * event will follow to hang a hint on, so it is noted when they return to
+   * the start and kept for a moment in case something else is being said.
+   */
+  private watchTry(pose: PoseUpdateData, now: number): void {
+    const { range } = pose;
+    if (!range || !pose.trackingValid) return;
+
+    if (pose.movementState === 'DOWN') this.tryReached = true;
+    if (pose.movementState === 'UP') {
+      if (!this.tryReached && this.tryFurthest >= range.target * TRY_SHARE) {
+        this.afterTry = { eased: false, at: now };
+      }
+      this.tryFurthest = 0;
+      this.tryReached = false;
+    } else {
+      this.tryFurthest = Math.max(this.tryFurthest, range.current);
+    }
+
+    // Two short tries bring the target down. Said out loud, because they have
+    // just been asked for more and may well be straining.
+    if (this.lastTarget !== null && range.target < this.lastTarget - 1) {
+      this.afterTry = { eased: true, at: now };
+    }
+    this.lastTarget = range.target;
+  }
+
+  private afterTryLine(now: number): Candidate[] {
+    if (!this.afterTry) return [];
+    if (now - this.afterTry.at > AFTER_TRY_MS) {
+      this.afterTry = null;
+      return [];
+    }
+    const text = this.afterTry.eased
+      ? "That's fine. Only go as far as is comfortable"
+      : this.phrase(
+          { code: 'INCOMPLETE_ROM', severity: 'warning', message: '' },
+          [],
+        );
+    if (!text) return [];
+    return [
+      {
+        key: this.afterTry.eased ? '~eased' : 'INCOMPLETE_ROM',
+        text,
+        priority: PRIORITY.CORRECTION,
+        repeatMs: this.afterTry.eased ? 0 : REPEAT_MS,
+      },
+    ];
+  }
+
   /** The patient cannot see that they fixed it, so they are told. */
   private allClear(pose: PoseUpdateData, now: number): boolean {
     if (!this.awaitingAllClear) return false;
@@ -365,6 +455,10 @@ export class VoiceCoach {
       return false;
     }
     this.lastSaid.set(line.key, now);
+    if (line.key === '~comfortable') this.saidComfortable = true;
+    if (line.key === '~eased' || line.key === 'INCOMPLETE_ROM') {
+      this.afterTry = null;
+    }
     this.say(line.text, line.priority);
     return true;
   }

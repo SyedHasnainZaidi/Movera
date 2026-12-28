@@ -61,6 +61,12 @@
       "movementStateConfig": {
         "primaryAngle": "trunkFlexion",
         "direction": "INCREASING",
+        "personalRange": {
+          "floor": 25,
+          "ceiling": 70,
+          "limit": 120,
+          "reference": 0
+        },
         "restAngle": 15,
         "peakAngle": 45,
         "hysteresisDeg": 6,
@@ -178,6 +184,15 @@
       "movementStateConfig": {
         "primaryAngle": "neckTilt",
         "direction": "INCREASING",
+        "personalRange": {
+          "floor": 8,
+          "ceiling": 35,
+          "limit": 70,
+          "neutral": [
+            -12,
+            12
+          ]
+        },
         "restAngle": 5,
         "peakAngle": 15,
         "hysteresisDeg": 3,
@@ -205,6 +220,7 @@
         },
         {
           "code": "WRONG_SIDE_MOVEMENT",
+          "relative": true,
           "angle": "neckTilt",
           "when": "always",
           "min": -10,
@@ -305,6 +321,12 @@
       "movementStateConfig": {
         "primaryAngle": "knee",
         "direction": "INCREASING",
+        "personalRange": {
+          "floor": 32,
+          "ceiling": 75,
+          "limit": 95,
+          "reference": 90
+        },
         "restAngle": 110,
         "peakAngle": 155,
         "hysteresisDeg": 8,
@@ -467,6 +489,15 @@
       "movementStateConfig": {
         "primaryAngle": "hipExtension",
         "direction": "INCREASING",
+        "personalRange": {
+          "floor": 8,
+          "ceiling": 20,
+          "limit": 50,
+          "neutral": [
+            -12,
+            12
+          ]
+        },
         "restAngle": 6,
         "peakAngle": 18,
         "hysteresisDeg": 3,
@@ -609,6 +640,12 @@
       "movementStateConfig": {
         "primaryAngle": "elbow",
         "direction": "INCREASING",
+        "personalRange": {
+          "floor": 20,
+          "ceiling": 75,
+          "limit": 95,
+          "reference": 90
+        },
         "restAngle": 95,
         "peakAngle": 155,
         "hysteresisDeg": 8,

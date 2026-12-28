@@ -20,6 +20,7 @@ import {
   FeedbackBanner,
   HoldCounter,
   MovementReadout,
+  RangePanel,
   RepCounter,
   TrackingQuality,
 } from '../../features/session/SessionHud';
@@ -872,6 +873,11 @@ export function LiveSessionPage() {
               >
                 {lastRep.correct ? 'Good form' : 'Needs attention'}
               </span>
+              {lastRep.newBest && (
+                <span className="rounded-full bg-brand-300/15 px-2 py-0.5 text-xs font-medium text-brand-300">
+                  New best
+                </span>
+              )}
               <span className="type-measure text-stage-400">
                 score {lastRep.score.toFixed(0)}/100
               </span>
@@ -902,6 +908,7 @@ export function LiveSessionPage() {
               targetSets={ready?.targetSets ?? assignment.targetSets}
             />
           )}
+          {pose?.range && <RangePanel range={pose.range} />}
           <TrackingQuality pose={pose} />
           <MovementReadout pose={pose} />
 

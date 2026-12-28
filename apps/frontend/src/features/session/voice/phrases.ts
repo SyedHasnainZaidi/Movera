@@ -59,7 +59,10 @@ const BY_CODE: Record<string, string> = {
 const BY_EXERCISE: Record<string, Record<string, string>> = {
   squat: { INCOMPLETE_ROM: 'Bend a little lower', TRUNK_LEAN: 'Keep your chest up' },
   'shoulder-abduction': { INCOMPLETE_ROM: 'Raise your arm higher' },
-  'straight-leg-raise': { INCOMPLETE_ROM: 'Lift a little higher' },
+  'straight-leg-raise': {
+    INCOMPLETE_ROM: 'Lift a little higher',
+    TRUNK_LEAN: 'Lie flat on your back',
+  },
   'trunk-flexion': {
     TRUNK_LEAN: "Don't lean back",
     KNEE_FLEXED: 'Keep your knees straight',

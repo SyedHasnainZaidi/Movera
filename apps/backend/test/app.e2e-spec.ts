@@ -2329,6 +2329,82 @@ describe('Physiotherapy platform (e2e)', () => {
         .set('Authorization', `Bearer ${patientToken}`);
     });
 
+    it("starts the next session from the patient's own range, per side", async () => {
+      const begin = async (side: string) => {
+        const session = await request(server)
+          .post('/api/v1/sessions')
+          .set('Authorization', `Bearer ${patientToken}`)
+          .send({ assignmentId: kneeAssignmentId, side })
+          .expect(201);
+        return session.body.id as string;
+      };
+      const context = async (id: string) => {
+        const response = await request(server)
+          .get(`/api/v1/internal/sessions/${id}/analyzer-context`)
+          .set('X-Internal-Token', internalToken)
+          .expect(200);
+        const { recentRange, bestRange } = response.body;
+        return { recentRange, bestRange };
+      };
+      const record = async (id: string, ranges: number[]) => {
+        await request(server)
+          .post(`/api/v1/internal/sessions/${id}/activate`)
+          .set('X-Internal-Token', internalToken)
+          .expect(ok);
+        for (const [i, max] of ranges.entries()) {
+          await request(server)
+            .post(`/api/v1/internal/sessions/${id}/reps`)
+            .set('X-Internal-Token', internalToken)
+            .send({
+              ingestKey: `${id}:${i + 1}`,
+              repNumber: i + 1,
+              setNumber: 1,
+              correct: true,
+              startedAt: new Date(Date.now() - 2000).toISOString(),
+              completedAt: new Date().toISOString(),
+              score: 90,
+              trackingConfidence: 0.9,
+              angleSummary: { movementRange: { min: 0, max, mean: max / 2 } },
+              errors: [],
+            })
+            .expect(ok);
+        }
+      };
+      const finish = (id: string, how: 'complete' | 'cancel') =>
+        request(server)
+          .post(`/api/v1/sessions/${id}/${how}`)
+          .set('Authorization', `Bearer ${patientToken}`)
+          .expect(ok);
+
+      const first = await begin('LEFT');
+      expect(await context(first)).toEqual({ recentRange: null, bestRange: null });
+      await record(first, [40, 50, 42]);
+      // A dropped connection picks up the target it had.
+      expect(await context(first)).toEqual({ recentRange: 50, bestRange: 50 });
+      await finish(first, 'complete');
+
+      // Next time: what they usually managed, with the best remembered.
+      const second = await begin('LEFT');
+      expect(await context(second)).toEqual({ recentRange: 42, bestRange: 50 });
+      await record(second, [56]);
+      await finish(second, 'complete');
+
+      // The other leg is a different joint and starts from nothing.
+      const right = await begin('RIGHT');
+      expect(await context(right)).toEqual({ recentRange: null, bestRange: null });
+      await finish(right, 'cancel');
+
+      const progress = await request(server)
+        .get('/api/v1/patients/me/progress')
+        .set('Authorization', `Bearer ${patientToken}`)
+        .expect(200);
+      const row = progress.body.byExercise.find(
+        (e: { slug: string; side: string }) =>
+          e.slug === 'knee-extension' && e.side === 'LEFT',
+      );
+      expect(row.range).toEqual({ first: 50, latest: 56, best: 56, sessions: 2 });
+    });
+
     it('accepts the new feedback codes on ingest', async () => {
       const session = await request(server)
         .post('/api/v1/sessions')

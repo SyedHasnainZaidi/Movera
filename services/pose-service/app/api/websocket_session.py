@@ -42,6 +42,7 @@ from app.schemas.pose import (
     HoldDto,
     LandmarkDto,
     LatencyDto,
+    PersonalRangeDto,
     PoseAnalysisData,
     PoseErrorData,
     PoseErrorMessage,
@@ -164,6 +165,8 @@ async def pose_session_socket(
         rule_config,
         initial_rep_count=context.current_persisted_rep_count,
         initial_held_seconds=context.current_held_seconds,
+        recent_range=context.recent_range,
+        best_range=context.best_range,
     )
 
     try:
@@ -410,6 +413,7 @@ async def _persist_rep(
         targetTotalReps=session.context.target_total_reps,
         angleSummary=angle_summary,
         persisted=persisted,
+        newBest=analysis.new_best,
     )
 
 
@@ -603,6 +607,16 @@ def _build_update(
         ),
         errors=[ErrorDto(**_error_to_dto(e)) for e in analysis.errors],
         guidance=analysis.guidance,
+        range=(
+            PersonalRangeDto(
+                current=analysis.personal_range.current,
+                target=analysis.personal_range.target,
+                best=analysis.personal_range.best,
+                calibrating=analysis.personal_range.calibrating,
+            )
+            if analysis.personal_range is not None
+            else None
+        ),
         latencyMs=LatencyDto(
             decode=round(decode_ms, 2),
             inference=round(inference_ms, 2),

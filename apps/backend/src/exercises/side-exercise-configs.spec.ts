@@ -54,6 +54,20 @@ describe('side-specific exercise library', () => {
     expect(seed.ruleConfig?.movementStateConfig).toBeDefined();
   });
 
+  it('straight-leg-raise matches its pose-service test fixture', () => {
+    const slug = 'straight-leg-raise';
+    const seed = EXERCISE_SEEDS.find((e) => e.slug === slug)!;
+    const copy = JSON.parse(
+      readFileSync(
+        resolve(FIXTURE, '../straight_leg_raise_rule_config.json'),
+        'utf8',
+      ),
+    ) as Record<string, { ruleConfig: unknown }>;
+    expect(copy[slug].ruleConfig).toEqual(
+      JSON.parse(JSON.stringify(seed.ruleConfig)),
+    );
+  });
+
   it('leaves the original five exercises without a side', () => {
     for (const slug of [
       'squat',

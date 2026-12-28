@@ -12,6 +12,7 @@ import { useEmphasis } from '../../components/motion';
 import type {
   ExerciseGoalType,
   HoldProgress,
+  PersonalRange,
   PoseError,
   PoseUpdateData,
 } from '../../types/api';
@@ -220,6 +221,47 @@ const STATE_LABELS: Record<string, string> = {
   HOLDING: 'Correctly aligned',
 };
 
+/**
+ * The patient's own target.
+ *
+ * Shown as "yours" and never beside anybody else's figure: the point of a
+ * personal target is that someone with a stiff neck is not failing at it.
+ */
+export function RangePanel({ range }: { range: PersonalRange }) {
+  const scale = Math.max(range.best ?? 0, range.target, range.current, 1) * 1.1;
+  const at = (degrees: number) => `${Math.min(100, (degrees / scale) * 100)}%`;
+  const reached = !range.calibrating && range.current >= range.target;
+
+  return (
+    <Panel title="Your range">
+      {range.calibrating ? (
+        <p className="mt-1 text-sm leading-relaxed text-stage-200">
+          Go as far as is comfortable. Your first repetition sets your target.
+        </p>
+      ) : (
+        <>
+          <div className="relative mt-3 h-2.5 rounded-full bg-white/10">
+            <div
+              className={`h-full rounded-full ${reached ? 'bg-good-300' : 'bg-brand-300'}`}
+              style={{ width: at(range.current) }}
+            />
+            <span
+              aria-hidden="true"
+              className="absolute -inset-y-1 w-0.5 rounded bg-white"
+              style={{ left: at(range.target) }}
+            />
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-stage-200">
+            <Measure label="now" value={range.current} unit="°" />
+            <Measure label="target" value={range.target} unit="°" />
+            <Measure label="best" value={range.best ?? 0} unit="°" />
+          </div>
+        </>
+      )}
+    </Panel>
+  );
+}
+
 /** A "level" reading is a distance; everything else the service emits is an angle. */
 const unitFor = (name: string) =>
   name.toLowerCase().includes('level') ? ' m' : '°';
@@ -230,7 +272,8 @@ const humanise = (name: string) =>
 export function MovementReadout({ pose }: { pose: PoseUpdateData | null }) {
   const state = pose?.movementState ?? 'IDLE';
   const angles = Object.entries(pose?.angles ?? {}).filter(
-    ([name]) => !name.startsWith('left') && !name.startsWith('right'),
+    // `movementRange` has a panel of its own.
+    ([name]) => !/^(left|right|movementRange$)/.test(name),
   );
 
   // The first aggregate angle is the one the exercise turns on - a knee for a
