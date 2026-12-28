@@ -3,6 +3,7 @@ import axios, {
   type AxiosInstance,
   type InternalAxiosRequestConfig,
 } from 'axios';
+import type { AuthResponse } from '../types/api';
 
 export const API_URL: string =
   import.meta.env.VITE_API_URL ?? 'http://localhost:3000/api/v1';
@@ -53,21 +54,24 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
  * second would present an already-rotated token - which the backend treats as
  * theft and responds to by revoking every session. So the first 401 starts one
  * refresh and the rest await it.
+ *
+ * Every refresh must go through here, including the one on app start: React's
+ * StrictMode runs that effect twice in development, which otherwise replays
+ * the cookie and signs the user out on reload.
  */
-let refreshPromise: Promise<string> | null = null;
+let refreshPromise: Promise<AuthResponse> | null = null;
 
-async function refreshAccessToken(): Promise<string> {
+export async function refreshSession(): Promise<AuthResponse> {
   if (!refreshPromise) {
     refreshPromise = axios
-      .post<{ accessToken: string }>(
+      .post<AuthResponse>(
         `${API_URL}/auth/refresh`,
         {},
-        { withCredentials: true },
+        { withCredentials: true, timeout: 20_000 },
       )
       .then((response) => {
-        const token = response.data.accessToken;
-        setAccessToken(token);
-        return token;
+        setAccessToken(response.data.accessToken);
+        return response.data;
       })
       .finally(() => {
         refreshPromise = null;
@@ -97,8 +101,8 @@ api.interceptors.response.use(
     if (status === 401 && original && !original._retried && !isAuthRoute) {
       original._retried = true;
       try {
-        const token = await refreshAccessToken();
-        original.headers.Authorization = `Bearer ${token}`;
+        const session = await refreshSession();
+        original.headers.Authorization = `Bearer ${session.accessToken}`;
         return api(original);
       } catch {
         setAccessToken(null);

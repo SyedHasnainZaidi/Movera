@@ -80,17 +80,17 @@ export function SessionHistoryPage() {
                       )}
                     </div>
                     <p className="mt-0.5 text-sm text-ink-500">
-                      {new Date(session.startedAt).toLocaleString()} Â·{' '}
+                      {new Date(session.startedAt).toLocaleString()} ·{' '}
                       {describeAchievement(session)}
                       {/* correctReps is always 0 on a held session - it counted
                           no repetitions - so showing it would read as a fail. */}
                       {session.goalType !== 'HOLD' &&
-                        ` Â· ${session.correctReps} good form`}
+                        ` · ${session.correctReps} good form`}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="type-measure text-lg font-semibold text-ink-700">
-                      {session.performanceScore?.toFixed(0) ?? 'â€”'}
+                      {session.performanceScore?.toFixed(0) ?? '—'}
                     </span>
                     <RowArrow />
                   </div>
@@ -300,8 +300,8 @@ export function ExerciseLibraryPage() {
                   {exercise.description}
                 </p>
                 <p className="mt-2 text-xs text-ink-500">
-                  {exercise.category} Â· {exercise.targetBodyArea} Â· default{' '}
-                  {exercise.defaultSets} Ã— {exercise.defaultReps}
+                  {exercise.category} · {exercise.targetBodyArea} · default{' '}
+                  {exercise.defaultSets} × {exercise.defaultReps}
                 </p>
               </div>
             </div>

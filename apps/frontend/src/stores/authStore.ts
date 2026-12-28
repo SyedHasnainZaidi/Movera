@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import {
   api,
+  refreshSession,
   setAccessToken,
   setUnauthenticatedHandler,
 } from '../api/client';
@@ -93,9 +94,8 @@ export const useAuthStore = create<AuthState>((set) => ({
    */
   restore: async () => {
     try {
-      const { data } = await api.post<AuthResponse>('/auth/refresh');
-      setAccessToken(data.accessToken);
-      set({ user: data.user, initialising: false });
+      const { user } = await refreshSession();
+      set({ user, initialising: false });
     } catch {
       // No valid cookie: a normal signed-out start, not an error worth showing.
       setAccessToken(null);
