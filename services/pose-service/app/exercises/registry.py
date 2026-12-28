@@ -45,6 +45,18 @@ SUPPORTED_SLUGS: frozenset[str] = frozenset(
         "knee-extension",
         "standing-hip-extension",
         "elbow-extension",
+        # Neck, waist, shoulder and mobility exercises. Again data only: each
+        # requires just the landmarks its own movement needs.
+        "neck-flexion",
+        "neck-extension",
+        "seated-trunk-rotation",
+        "seated-side-bending",
+        "standing-side-bends",
+        "front-arm-raise",
+        "shoulder-external-rotation",
+        "wall-arm-slides",
+        "sit-to-stand",
+        "heel-to-toe-raises",
     }
 )
 

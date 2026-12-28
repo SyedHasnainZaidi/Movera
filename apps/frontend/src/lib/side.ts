@@ -25,11 +25,16 @@ export function withSide(name: string, side: BodySide | null | undefined): strin
   return side ? `${name} (${side.toLowerCase()})` : name;
 }
 
-/** The question asked before a side-specific session starts. */
-export function sideQuestion(mode: ExerciseSideMode): string {
+/**
+ * The question asked before a side-specific session starts. The exercise name
+ * only matters for a rotation, which turns rather than bends.
+ */
+export function sideQuestion(mode: ExerciseSideMode, exerciseName = ''): string {
   switch (mode) {
     case 'DIRECTION':
-      return 'Which way will you bend?';
+      return /rotation/i.test(exerciseName)
+        ? 'Which way will you turn?'
+        : 'Which way will you bend?';
     case 'FACING':
       return 'Which side of your body will face the camera?';
     default:

@@ -558,11 +558,11 @@ export function LiveSessionPage() {
                 className="reveal rounded-panel border border-white/10 bg-white/[0.04] p-5"
                 style={{ ['--reveal-index' as string]: 2 }}
               >
-                <StepHeading step={2} title={sideQuestion(sideMode)} />
+                <StepHeading step={2} title={sideQuestion(sideMode, detail.name)} />
                 <div
                   className="mt-3 flex flex-wrap gap-2"
                   role="radiogroup"
-                  aria-label={sideQuestion(sideMode)}
+                  aria-label={sideQuestion(sideMode, detail.name)}
                 >
                   {BODY_SIDES.map((option) => {
                     const selected = side === option;
@@ -651,6 +651,11 @@ export function LiveSessionPage() {
                 camera={camera}
                 onRetry={() => camera.start()}
                 onContinue={startSession}
+                // Exercises that say part of the body may be out of frame
+                // must not then ask for all of it.
+                partialBody={/not need to be in frame/i.test(
+                  detail.framingInstructions,
+                )}
               />
             )}
           </div>
@@ -1086,10 +1091,12 @@ function CameraStage({
   camera,
   onRetry,
   onContinue,
+  partialBody,
 }: {
   camera: ReturnType<typeof useCamera>;
   onRetry: () => void;
   onContinue: () => void;
+  partialBody: boolean;
 }) {
   if (camera.status === 'requesting') {
     return (
@@ -1162,7 +1169,9 @@ function CameraStage({
           Start session
         </Button>
         <p className="text-xs text-stage-400">
-          Stand where the brackets can see all of you before starting.
+          {partialBody
+            ? 'Position yourself as described above before starting.'
+            : 'Stand where the brackets can see all of you before starting.'}
         </p>
       </div>
     </div>

@@ -178,6 +178,133 @@ function sideViewGates(what: string): Record<string, unknown>[] {
   ];
 }
 
+// ===========================================================================
+// Neck, waist, shoulder and mobility exercises - shared building blocks
+// ===========================================================================
+//
+// Each of these requires ONLY the landmarks its own movement needs, so a neck
+// exercise never asks for legs and a shoulder exercise never asks for feet.
+// `movementStateConfig.positioning` is what the patient is told when one of
+// those landmarks cannot be seen. A landmark a rule uses but the exercise does
+// not require (a hip, for a neck exercise) is a bonus check: the rule applies
+// when it is in view and is skipped when it is not.
+
+/** Head-and-shoulders side view: no hip or knee is needed to check facing. */
+function neckSideMeasures(): Record<string, Record<string, unknown>> {
+  return {
+    // Ear -> nose direction measured from straight up. Looking straight ahead
+    // reads about 100 deg (the nose sits a little below the ear); chin down
+    // increases it, chin up decreases it. This measures the HEAD itself; the
+    // shoulder is never used as a stand-in for head movement.
+    neckAngle: {
+      type: 'signed_tilt',
+      pivot: '{side}_ear',
+      end: 'nose',
+      reference: 'up',
+      facing: ['{side}_ear', 'nose'],
+    },
+    // Bowing or arching the whole body also tips the head, so the trunk is
+    // checked whenever the hip happens to be in frame.
+    _trunkLean: {
+      type: 'signed_tilt',
+      pivot: '{side}_hip',
+      end: '{side}_shoulder',
+      reference: 'up',
+      facing: ['{side}_ear', 'nose'],
+    },
+    _shoulderWidth: { type: 'gap_x', a: 'left_shoulder', b: 'right_shoulder' },
+    _neckLength: { type: 'distance', a: '{side}_ear', b: '{side}_shoulder' },
+    _frontalRatio: {
+      type: 'ratio',
+      numerator: '_shoulderWidth',
+      denominator: '_neckLength',
+    },
+    _facingGap: {
+      type: 'confidence_gap',
+      subject: ['{side}_ear', '{side}_shoulder'],
+      other: ['{other}_ear', '{other}_shoulder'],
+    },
+  };
+}
+
+function neckSideGates(): Record<string, unknown>[] {
+  return [
+    {
+      gate: true,
+      code: 'WRONG_CAMERA_VIEW',
+      angle: '_frontalRatio',
+      max: 1.0,
+      message:
+        'Incorrect camera position - turn sideways, with your {side} shoulder pointing at the camera. Counting is paused.',
+    },
+    {
+      gate: true,
+      code: 'WRONG_SIDE_FACING',
+      angle: '_facingGap',
+      max: 0.2,
+      message:
+        'Turn around - your {side} side must face the camera for the neck. Counting is paused.',
+    },
+    {
+      gate: true,
+      code: 'TRUNK_COMPENSATION',
+      angle: '_trunkLean',
+      min: -15,
+      max: 15,
+      joint: 'trunk',
+      message:
+        'Keep your back upright and move only your head. Counting is paused.',
+    },
+  ];
+}
+
+/** Front view with hips in frame: shoulder width against torso length. */
+function frontViewMeasures(): Record<string, Record<string, unknown>> {
+  return {
+    _shoulderWidth: { type: 'gap_x', a: 'left_shoulder', b: 'right_shoulder' },
+    _torsoLength: { type: 'distance', a: 'mid_shoulder', b: 'mid_hip' },
+    _frontalRatio: {
+      type: 'ratio',
+      numerator: '_shoulderWidth',
+      denominator: '_torsoLength',
+    },
+  };
+}
+
+function frontViewGate(min: number, angle = '_frontalRatio'): Record<string, unknown> {
+  return {
+    gate: true,
+    code: 'WRONG_CAMERA_VIEW',
+    angle,
+    min,
+    message:
+      'Incorrect camera position - face the camera directly with both shoulders in view. Counting is paused.',
+  };
+}
+
+/**
+ * Sideways lean of the trunk, positive towards the selected side. "Forward"
+ * for signed_tilt is whichever way `facing` points, and here that is from the
+ * other shoulder to the selected one.
+ */
+function sideBendMeasures(): Record<string, Record<string, unknown>> {
+  return {
+    sideBend: {
+      type: 'signed_tilt',
+      pivot: 'mid_hip',
+      end: 'mid_shoulder',
+      reference: 'up',
+      facing: ['{other}_shoulder', '{side}_shoulder'],
+    },
+    // Hips should stay level: one lifting means the pelvis is tipping
+    // instead of the waist bending.
+    _hipWidth: { type: 'gap_x', a: 'left_hip', b: 'right_hip' },
+    _hipDrop: { type: 'gap_y', a: 'left_hip', b: 'right_hip' },
+    _hipLevel: { type: 'ratio', numerator: '_hipDrop', denominator: '_hipWidth' },
+    ...frontViewMeasures(),
+  };
+}
+
 export const EXERCISE_SEEDS: ExerciseSeed[] = [
   // =======================================================================
   // analysis/squat.py -> SquatAnalyzer
@@ -1243,6 +1370,1104 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
             'Movement detected on the wrong side - your {other} arm is bending. Keep it relaxed and use your {side} arm.',
         },
         ...sideViewGates('{side} arm'),
+      ],
+      minVisibility: 0.5,
+      repCorrectnessThreshold: 70,
+    },
+  },
+
+  // =======================================================================
+  // Neck, waist, shoulder and mobility exercises
+  // =======================================================================
+  //
+  // As above, every threshold is a PROTOTYPE DEMONSTRATION VALUE that needs
+  // physiotherapist review.
+
+  // -----------------------------------------------------------------------
+  // Neck Flexion - side view
+  // -----------------------------------------------------------------------
+  {
+    slug: 'neck-flexion',
+    name: 'Neck Flexion',
+    description:
+      'Lowering the chin towards the chest to restore forward neck mobility and ease stiffness in the back of the neck.',
+    instructions:
+      'Sit or stand tall with your shoulders relaxed, looking straight ahead. Slowly lower your chin towards your chest until you feel a gentle stretch at the back of your neck. Pause, then bring your head back up to look straight ahead. Keep your back upright and move only your head.',
+    category: 'Neck',
+    difficulty: Difficulty.EASY,
+    targetBodyArea: 'Neck',
+    // Nodding is a sagittal-plane movement, visible only from the side.
+    recommendedView: CameraView.SIDE,
+    framingInstructions:
+      'Position yourself SIDEWAYS to the camera, about 1 metre away, with your head and shoulders clearly visible. Your legs do not need to be in frame. The side you select is the side that faces the camera - keep hair and collars clear of that ear.',
+    defaultSets: 2,
+    defaultReps: 10,
+    sideMode: ExerciseSideMode.FACING,
+    isActive: true,
+    ruleConfig: {
+      version: 1,
+      requiredLandmarks: ['nose', '{side}_ear', '{side}_shoulder'],
+      angleDefinitions: neckSideMeasures(),
+      movementStateConfig: {
+        primaryAngle: 'neckAngle',
+        direction: 'INCREASING',
+        // Looking straight ahead read 89-106 deg for the people in five real
+        // photos through YOLOv8n, so the rest band is set outside that spread
+        // and the peak is within reach from either end of it.
+        restAngle: 112,
+        peakAngle: 124,
+        hysteresisDeg: 4,
+        minStateFrames: 2,
+        cooldownMs: 700,
+        minRepDurationMs: 1000,
+        maxRepDurationMs: 15000,
+        positioning:
+          'Position yourself sideways, {side} side to the camera, and ensure your head and shoulders are visible.',
+        cues: {
+          IDLE: 'Turn your {side} side to the camera and look straight ahead to begin.',
+          UP: 'Slowly lower your chin towards your chest.',
+          GOING_DOWN: 'Keep lowering your chin - a little further.',
+          DOWN: 'Movement completed - now slowly lift your head.',
+          GOING_UP: 'Return to looking straight ahead.',
+          REP: 'Repetition complete - look straight ahead before the next one.',
+        },
+      },
+      postureRules: [
+        {
+          code: 'INCOMPLETE_ROM',
+          angle: 'neckAngle',
+          when: 'at_peak',
+          min: 128,
+          joint: 'neck',
+          message: 'Move further - bring your chin a little closer to your chest.',
+        },
+        {
+          code: 'EXCESSIVE_MOVEMENT',
+          angle: 'neckAngle',
+          when: 'always',
+          min: 78,
+          joint: 'neck',
+          message:
+            'Your head is tipping backwards - lower your chin forwards, and return only to looking straight ahead.',
+        },
+        ...neckSideGates(),
+      ],
+      minVisibility: 0.5,
+      repCorrectnessThreshold: 70,
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // Neck Extension - side view
+  // -----------------------------------------------------------------------
+  {
+    slug: 'neck-extension',
+    name: 'Neck Extension',
+    description:
+      'Gently tilting the head back to look upwards, to restore backward neck mobility and counter a forward head posture.',
+    instructions:
+      'Sit or stand tall with your shoulders relaxed, looking straight ahead. Slowly tilt your head back to look up towards the ceiling, only as far as is comfortable. Pause, then bring your head back to look straight ahead. Do not lean your body backwards. Stop if you feel dizzy.',
+    category: 'Neck',
+    difficulty: Difficulty.EASY,
+    targetBodyArea: 'Neck',
+    recommendedView: CameraView.SIDE,
+    framingInstructions:
+      'Position yourself SIDEWAYS to the camera, about 1 metre away, with your head and shoulders clearly visible and some space above your head. Your legs do not need to be in frame. The side you select is the side that faces the camera - keep hair and collars clear of that ear.',
+    defaultSets: 2,
+    defaultReps: 10,
+    sideMode: ExerciseSideMode.FACING,
+    isActive: true,
+    ruleConfig: {
+      version: 1,
+      requiredLandmarks: ['nose', '{side}_ear', '{side}_shoulder'],
+      angleDefinitions: neckSideMeasures(),
+      movementStateConfig: {
+        primaryAngle: 'neckAngle',
+        direction: 'DECREASING',
+        // Outside the 89-106 deg spread of a neutral head, as for flexion.
+        restAngle: 86,
+        peakAngle: 70,
+        hysteresisDeg: 4,
+        minStateFrames: 2,
+        cooldownMs: 700,
+        minRepDurationMs: 1000,
+        maxRepDurationMs: 15000,
+        positioning:
+          'Position yourself sideways, {side} side to the camera, and ensure your head and shoulders are visible.',
+        cues: {
+          IDLE: 'Turn your {side} side to the camera and look straight ahead to begin.',
+          UP: 'Slowly tilt your head back and look up.',
+          GOING_DOWN: 'Keep looking up - a little further, if comfortable.',
+          DOWN: 'Movement completed - now slowly bring your head forward.',
+          GOING_UP: 'Return to looking straight ahead.',
+          REP: 'Repetition complete - look straight ahead before the next one.',
+        },
+      },
+      postureRules: [
+        {
+          code: 'INCOMPLETE_ROM',
+          angle: 'neckAngle',
+          when: 'at_peak',
+          max: 66,
+          joint: 'neck',
+          message: 'Move further - look up a little more, if it is comfortable.',
+        },
+        {
+          code: 'EXCESSIVE_MOVEMENT',
+          angle: 'neckAngle',
+          when: 'always',
+          min: 35,
+          max: 125,
+          joint: 'neck',
+          message:
+            'Stay in a comfortable range - do not tip your head too far back, and return only to looking straight ahead.',
+        },
+        ...neckSideGates(),
+      ],
+      minVisibility: 0.5,
+      repCorrectnessThreshold: 70,
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // Seated Trunk Rotation - front view
+  // -----------------------------------------------------------------------
+  {
+    slug: 'seated-trunk-rotation',
+    name: 'Seated Trunk Rotation',
+    description:
+      'Turning the upper body to one side while seated, to restore rotation in the waist and mid-back.',
+    instructions:
+      'Sit tall on a chair with your feet flat and your arms crossed over your chest. Keeping your hips still, slowly turn your shoulders and head together towards the side you selected. Pause, then return to face the front. Turn your whole upper body, not just your head, and do not lean.',
+    category: 'Spine',
+    difficulty: Difficulty.EASY,
+    targetBodyArea: 'Waist, mid-back',
+    recommendedView: CameraView.FRONT,
+    framingInstructions:
+      'Sit FACING the camera, about 1.5 metres away, with your head, both shoulders and your hips visible. Your legs and feet do not need to be in frame. Sit square to the camera for a moment before you start, so your starting position can be measured.',
+    defaultSets: 2,
+    defaultReps: 10,
+    sideMode: ExerciseSideMode.DIRECTION,
+    isActive: true,
+    ruleConfig: {
+      version: 1,
+      requiredLandmarks: [
+        'nose',
+        'left_shoulder', 'right_shoulder',
+        'left_hip', 'right_hip',
+      ],
+      angleDefinitions: {
+        // Rotation is around the vertical axis, which a 2-D image cannot see
+        // directly. Two things it CAN see must agree before it counts:
+        //
+        //  1. the shoulders look narrower than the patient's own square-on
+        //     width (this has a size but no direction);
+        _shoulderTurn: {
+          type: 'projected_angle',
+          a: 'right_shoulder',
+          b: 'left_shoulder',
+          direction: ['right_shoulder', 'left_shoulder'],
+          over: ['mid_shoulder', 'mid_hip'],
+          measure: 'along',
+          minLength: 0.45,
+        },
+        //  2. the nose has moved off the trunk's centre line towards the
+        //     selected side (this has a direction, but turning only the head
+        //     produces it too).
+        _headTurn: {
+          type: 'signed_tilt',
+          pivot: 'mid_shoulder',
+          end: 'nose',
+          reference: ['mid_hip', 'mid_shoulder'],
+          facing: ['{other}_shoulder', '{side}_shoulder'],
+        },
+        // The smaller of the two, so neither can count a repetition alone.
+        trunkRotation: {
+          type: 'min',
+          of: ['_shoulderTurn', '_headTurn'],
+          requireAll: true,
+        },
+        _trunkTilt: { type: 'vertical', upper: 'mid_shoulder', lower: 'mid_hip' },
+        ...frontViewMeasures(),
+      },
+      movementStateConfig: {
+        primaryAngle: 'trunkRotation',
+        direction: 'INCREASING',
+        restAngle: 8,
+        peakAngle: 18,
+        hysteresisDeg: 3,
+        minStateFrames: 2,
+        cooldownMs: 700,
+        minRepDurationMs: 1200,
+        maxRepDurationMs: 12000,
+        positioning:
+          'Face the camera and ensure your head, upper body and hips are visible.',
+        cues: {
+          IDLE: 'Sit tall and square to the camera to begin.',
+          UP: 'Slowly turn your shoulders and head to your {side}.',
+          GOING_DOWN: 'Keep turning to your {side} - shoulders as well as head.',
+          DOWN: 'Movement completed - now slowly return to the centre.',
+          GOING_UP: 'Return to face the camera.',
+          REP: 'Repetition complete - face the front before the next one.',
+        },
+      },
+      postureRules: [
+        {
+          code: 'INCOMPLETE_ROM',
+          angle: 'trunkRotation',
+          when: 'at_peak',
+          min: 21,
+          joint: 'trunk',
+          message: 'Move further - turn your shoulders a little more to your {side}.',
+        },
+        {
+          code: 'WRONG_SIDE_MOVEMENT',
+          angle: '_headTurn',
+          when: 'always',
+          min: -12,
+          joint: 'trunk',
+          message:
+            'Movement detected on the wrong side - you are turning to your {other}. This session is for the {side} side.',
+        },
+        {
+          code: 'TRUNK_LEAN',
+          angle: '_trunkTilt',
+          when: 'always',
+          max: 12,
+          joint: 'trunk',
+          message: 'Sit tall - turn without leaning to the side.',
+        },
+        // Deliberately low: turning narrows the shoulders, and that is the
+        // exercise. This only catches sitting side-on.
+        frontViewGate(0.25),
+      ],
+      minVisibility: 0.5,
+      repCorrectnessThreshold: 70,
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // Seated Side Bending - front view
+  // -----------------------------------------------------------------------
+  {
+    slug: 'seated-side-bending',
+    name: 'Seated Side Bending',
+    description:
+      'Bending the upper body sideways while seated, to stretch the side of the waist with the hips supported.',
+    instructions:
+      'Sit tall on a chair with your feet flat and your arms relaxed by your sides. Slowly bend your upper body sideways towards the side you selected, letting that hand reach towards the floor. Pause, then return to sitting tall. Keep both hips on the chair and your chest facing forward.',
+    category: 'Spine',
+    difficulty: Difficulty.EASY,
+    targetBodyArea: 'Waist, side of trunk',
+    recommendedView: CameraView.FRONT,
+    framingInstructions:
+      'Sit FACING the camera, about 1.5 metres away, with your shoulders, upper body and hips visible and some space on both sides. Your legs and feet do not need to be in frame.',
+    defaultSets: 2,
+    defaultReps: 10,
+    sideMode: ExerciseSideMode.DIRECTION,
+    isActive: true,
+    ruleConfig: {
+      version: 1,
+      requiredLandmarks: [
+        'left_shoulder', 'right_shoulder',
+        'left_hip', 'right_hip',
+      ],
+      angleDefinitions: sideBendMeasures(),
+      movementStateConfig: {
+        primaryAngle: 'sideBend',
+        direction: 'INCREASING',
+        // Seated, the pelvis is fixed, so the reachable bend is smaller than
+        // standing.
+        restAngle: 5,
+        peakAngle: 14,
+        hysteresisDeg: 3,
+        minStateFrames: 2,
+        cooldownMs: 700,
+        minRepDurationMs: 1000,
+        maxRepDurationMs: 15000,
+        positioning:
+          'Face the camera and ensure your upper body and hips are visible.',
+        cues: {
+          IDLE: 'Sit tall facing the camera to begin.',
+          UP: 'Slowly bend sideways to your {side}.',
+          GOING_DOWN: 'Keep bending to your {side} - a little further.',
+          DOWN: 'Movement completed - now slowly return to sitting tall.',
+          GOING_UP: 'Return to sitting upright.',
+          REP: 'Repetition complete - sit tall before the next one.',
+        },
+      },
+      postureRules: [
+        {
+          code: 'INCOMPLETE_ROM',
+          angle: 'sideBend',
+          when: 'at_peak',
+          min: 17,
+          joint: 'trunk',
+          message: 'Move further - bend a little more to your {side}.',
+        },
+        {
+          code: 'EXCESSIVE_MOVEMENT',
+          angle: 'sideBend',
+          when: 'always',
+          max: 40,
+          joint: 'trunk',
+          message: 'That is further than needed - ease up a little.',
+        },
+        {
+          code: 'WRONG_SIDE_MOVEMENT',
+          angle: 'sideBend',
+          when: 'always',
+          min: -8,
+          joint: 'trunk',
+          message:
+            'Movement detected on the wrong side - you are bending to your {other}. This session is for the {side} side.',
+        },
+        {
+          code: 'HIP_ALIGNMENT',
+          angle: '_hipLevel',
+          when: 'always',
+          max: 0.3,
+          joint: 'hip',
+          message: 'Keep both hips on the chair - bend from your waist.',
+        },
+        frontViewGate(0.4),
+      ],
+      minVisibility: 0.5,
+      repCorrectnessThreshold: 70,
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // Standing Side Bends - front view
+  // -----------------------------------------------------------------------
+  {
+    slug: 'standing-side-bends',
+    name: 'Standing Side Bends',
+    description:
+      'Bending the upper body sideways while standing, to improve waist mobility and control of the side trunk muscles.',
+    instructions:
+      'Stand tall with your feet hip-width apart and your arms by your sides. Slowly bend sideways towards the side you selected, sliding that hand down the outside of your thigh. Pause, then return to standing tall. Keep your hips still and do not lean forwards or backwards.',
+    category: 'Spine',
+    difficulty: Difficulty.EASY,
+    targetBodyArea: 'Waist, side of trunk',
+    recommendedView: CameraView.FRONT,
+    framingInstructions:
+      'Stand FACING the camera, about 1.5-2 metres away, with your shoulders, upper body and hips visible and some space on both sides. Your lower legs and feet do not need to be in frame.',
+    defaultSets: 2,
+    defaultReps: 10,
+    sideMode: ExerciseSideMode.DIRECTION,
+    isActive: true,
+    ruleConfig: {
+      version: 1,
+      requiredLandmarks: [
+        'left_shoulder', 'right_shoulder',
+        'left_hip', 'right_hip',
+      ],
+      angleDefinitions: sideBendMeasures(),
+      movementStateConfig: {
+        primaryAngle: 'sideBend',
+        direction: 'INCREASING',
+        restAngle: 6,
+        peakAngle: 18,
+        hysteresisDeg: 4,
+        minStateFrames: 2,
+        cooldownMs: 700,
+        minRepDurationMs: 1000,
+        maxRepDurationMs: 15000,
+        positioning:
+          'Face the camera and ensure your upper body and hips are visible.',
+        cues: {
+          IDLE: 'Stand tall facing the camera to begin.',
+          UP: 'Slowly bend to your {side}, sliding your hand down your thigh.',
+          GOING_DOWN: 'Keep bending to your {side} - a little further.',
+          DOWN: 'Movement completed - now slowly return to standing tall.',
+          GOING_UP: 'Return to standing upright.',
+          REP: 'Repetition complete - stand tall before the next one.',
+        },
+      },
+      postureRules: [
+        {
+          code: 'INCOMPLETE_ROM',
+          angle: 'sideBend',
+          when: 'at_peak',
+          min: 22,
+          joint: 'trunk',
+          message: 'Move further - slide your {side} hand a little lower.',
+        },
+        {
+          code: 'EXCESSIVE_MOVEMENT',
+          angle: 'sideBend',
+          when: 'always',
+          max: 50,
+          joint: 'trunk',
+          message: 'That is further than needed - ease up a little.',
+        },
+        {
+          code: 'WRONG_SIDE_MOVEMENT',
+          angle: 'sideBend',
+          when: 'always',
+          min: -10,
+          joint: 'trunk',
+          message:
+            'Movement detected on the wrong side - you are bending to your {other}. This session is for the {side} side.',
+        },
+        {
+          code: 'HIP_ALIGNMENT',
+          angle: '_hipLevel',
+          when: 'always',
+          max: 0.35,
+          joint: 'hip',
+          message: 'Keep your hips level and still - bend from your waist.',
+        },
+        frontViewGate(0.4),
+      ],
+      minVisibility: 0.5,
+      repCorrectnessThreshold: 70,
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // Front Arm Raise - front view
+  // -----------------------------------------------------------------------
+  {
+    slug: 'front-arm-raise',
+    name: 'Front Arm Raise',
+    description:
+      'Raising a straight arm forwards to shoulder height, to rebuild shoulder flexion strength and control.',
+    instructions:
+      'Stand or sit tall with your arms hanging by your sides and your elbows straight. Slowly raise your arm forwards, towards the camera, until your hand reaches shoulder height. Pause, then lower it with control. You may raise both arms together. Do not swing or lean back.',
+    category: 'Upper Body',
+    difficulty: Difficulty.EASY,
+    targetBodyArea: 'Shoulders',
+    recommendedView: CameraView.FRONT,
+    framingInstructions:
+      'FACE the camera, about 1.5-2 metres away, with your shoulders, elbows, hands and hips visible when your arms hang by your sides. Your legs do not need to be in frame. Start with your arms down for a moment, so your starting position can be measured.',
+    defaultSets: 3,
+    defaultReps: 10,
+    isActive: true,
+    ruleConfig: {
+      version: 1,
+      requiredLandmarks: [
+        'left_shoulder', 'right_shoulder',
+        'left_elbow', 'right_elbow',
+        'left_wrist', 'right_wrist',
+        'left_hip', 'right_hip',
+      ],
+      angleDefinitions: {
+        // From the front the arm rises TOWARDS the camera, so the usual
+        // hip-shoulder-elbow angle does not open. What is visible is how far
+        // the hand still hangs below the shoulder, against the same arm's own
+        // hanging length: all of it = 0 deg, none of it = 90 deg.
+        leftWristRaise: {
+          type: 'projected_angle',
+          a: 'left_shoulder',
+          b: 'left_wrist',
+          direction: 'down',
+          over: ['mid_shoulder', 'mid_hip'],
+          measure: 'along',
+          minLength: 0.65,
+        },
+        rightWristRaise: {
+          type: 'projected_angle',
+          a: 'right_shoulder',
+          b: 'right_wrist',
+          direction: 'down',
+          over: ['mid_shoulder', 'mid_hip'],
+          measure: 'along',
+          minLength: 0.65,
+        },
+        leftElbowRaise: {
+          type: 'projected_angle',
+          a: 'left_shoulder',
+          b: 'left_elbow',
+          direction: 'down',
+          over: ['mid_shoulder', 'mid_hip'],
+          measure: 'along',
+          minLength: 0.35,
+        },
+        rightElbowRaise: {
+          type: 'projected_angle',
+          a: 'right_shoulder',
+          b: 'right_elbow',
+          direction: 'down',
+          over: ['mid_shoulder', 'mid_hip'],
+          measure: 'along',
+          minLength: 0.35,
+        },
+        // Hand AND elbow must both rise: bending the elbow lifts only the hand.
+        leftArmRaise: {
+          type: 'min',
+          of: ['leftWristRaise', 'leftElbowRaise'],
+          requireAll: true,
+        },
+        rightArmRaise: {
+          type: 'min',
+          of: ['rightWristRaise', 'rightElbowRaise'],
+          requireAll: true,
+        },
+        // `max`, as in Shoulder Abduction: the arm doing the work counts.
+        armRaise: { type: 'max', of: ['leftArmRaise', 'rightArmRaise'] },
+
+        // Hand distance out to the side of its own shoulder. Lifting sideways
+        // looks the same in height, but is a different exercise.
+        _leftSpread: { type: 'gap_x', a: 'left_shoulder', b: 'left_wrist' },
+        _rightSpread: { type: 'gap_x', a: 'right_shoulder', b: 'right_wrist' },
+        _spread: { type: 'max', of: ['_leftSpread', '_rightSpread'] },
+        _trunkTilt: { type: 'vertical', upper: 'mid_shoulder', lower: 'mid_hip' },
+        ...frontViewMeasures(),
+        _armSpread: {
+          type: 'ratio',
+          numerator: '_spread',
+          denominator: '_shoulderWidth',
+        },
+      },
+      movementStateConfig: {
+        primaryAngle: 'armRaise',
+        direction: 'INCREASING',
+        restAngle: 30,
+        peakAngle: 65,
+        hysteresisDeg: 8,
+        minStateFrames: 2,
+        cooldownMs: 600,
+        minRepDurationMs: 900,
+        maxRepDurationMs: 12000,
+        positioning:
+          'Please adjust your distance so your shoulders, elbows, hands and hips are clearly visible. Your legs are not needed.',
+        cues: {
+          IDLE: 'Face the camera with your arms down by your sides to begin.',
+          UP: 'Slowly raise your arm forwards to shoulder height.',
+          GOING_DOWN: 'Keep raising - up to shoulder height.',
+          DOWN: 'Movement completed - now lower your arm slowly.',
+          GOING_UP: 'Return your arm to your side.',
+          REP: 'Repetition complete - arms down before the next one.',
+        },
+      },
+      postureRules: [
+        {
+          code: 'INCOMPLETE_ROM',
+          angle: 'armRaise',
+          when: 'at_peak',
+          min: 72,
+          joint: 'shoulder',
+          message: 'Move further - raise your hand to shoulder height.',
+        },
+        {
+          code: 'EXCESSIVE_MOVEMENT',
+          angle: 'armRaise',
+          when: 'at_peak',
+          max: 125,
+          joint: 'shoulder',
+          message: 'Shoulder height is enough - stop when your hand is level with your shoulder.',
+        },
+        {
+          code: 'ELBOW_DRIFT',
+          angle: '_armSpread',
+          when: 'at_peak',
+          max: 0.9,
+          joint: 'shoulder',
+          message: 'Raise your arm straight in front of you, not out to the side.',
+        },
+        {
+          code: 'TRUNK_COMPENSATION',
+          angle: '_trunkTilt',
+          when: 'always',
+          max: 10,
+          joint: 'trunk',
+          message: "Keep your body still - don't lean to help the arm.",
+        },
+        frontViewGate(0.45),
+      ],
+      minVisibility: 0.5,
+      repCorrectnessThreshold: 70,
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // Shoulder External Rotation - front view
+  // -----------------------------------------------------------------------
+  {
+    slug: 'shoulder-external-rotation',
+    name: 'Shoulder External Rotation',
+    description:
+      'Rotating the forearm outwards with the elbow tucked in, to strengthen the rotator cuff and restore shoulder rotation.',
+    instructions:
+      'Stand or sit tall with your elbows tucked against your sides and bent to 90 degrees, forearms pointing forwards. Keeping your elbow against your body, slowly rotate your forearm outwards, away from your stomach. Pause, then return to pointing forwards. You may move both arms together.',
+    category: 'Upper Body',
+    difficulty: Difficulty.EASY,
+    targetBodyArea: 'Shoulders, rotator cuff',
+    recommendedView: CameraView.FRONT,
+    framingInstructions:
+      'FACE the camera, about 1-1.5 metres away, close enough for your shoulders, elbows and hands to be clearly visible, with space on both sides for your hands. Your hips and legs do not need to be in frame.',
+    defaultSets: 3,
+    defaultReps: 10,
+    isActive: true,
+    ruleConfig: {
+      version: 1,
+      requiredLandmarks: [
+        'left_shoulder', 'right_shoulder',
+        'left_elbow', 'right_elbow',
+        'left_wrist', 'right_wrist',
+      ],
+      angleDefinitions: {
+        // With the elbow at 90 deg the forearm points at the camera at rest
+        // and swings out sideways. Its sideways extent is the sine of the
+        // rotation. Elbow to wrist is really about 0.85 of the upper arm, but
+        // a hand held towards the lens looks larger and further out than it
+        // is; 1.0 allows for that, so a small turn is not read as a big one.
+        // Outwards is positive; across the body is negative.
+        leftRotation: {
+          type: 'projected_angle',
+          a: 'left_elbow',
+          b: 'left_wrist',
+          direction: ['right_shoulder', 'left_shoulder'],
+          over: ['left_shoulder', 'left_elbow'],
+          measure: 'across',
+          length: 1.0,
+        },
+        rightRotation: {
+          type: 'projected_angle',
+          a: 'right_elbow',
+          b: 'right_wrist',
+          direction: ['left_shoulder', 'right_shoulder'],
+          over: ['right_shoulder', 'right_elbow'],
+          measure: 'across',
+          length: 1.0,
+        },
+        externalRotation: { type: 'max', of: ['leftRotation', 'rightRotation'] },
+
+        // Elbow away from the side: upper arm against vertical.
+        leftUpperArm: { type: 'vertical', upper: 'left_shoulder', lower: 'left_elbow' },
+        rightUpperArm: { type: 'vertical', upper: 'right_shoulder', lower: 'right_elbow' },
+        _upperArm: { type: 'max', of: ['leftUpperArm', 'rightUpperArm'] },
+
+        // Forearm level: height of the hand against its elbow.
+        _leftDrop: { type: 'gap_y', a: 'left_elbow', b: 'left_wrist' },
+        _rightDrop: { type: 'gap_y', a: 'right_elbow', b: 'right_wrist' },
+        _drop: { type: 'max', of: ['_leftDrop', '_rightDrop'] },
+        _leftArmLength: { type: 'distance', a: 'left_shoulder', b: 'left_elbow' },
+        _rightArmLength: { type: 'distance', a: 'right_shoulder', b: 'right_elbow' },
+        _armLength: { type: 'max', of: ['_leftArmLength', '_rightArmLength'] },
+        _forearmLevel: { type: 'ratio', numerator: '_drop', denominator: '_armLength' },
+
+        // Shoulder width against the upper arm, so no hips are needed to tell
+        // that the patient is facing the camera.
+        _shoulderWidth: { type: 'gap_x', a: 'left_shoulder', b: 'right_shoulder' },
+        _frontalRatio: {
+          type: 'ratio',
+          numerator: '_shoulderWidth',
+          denominator: '_armLength',
+        },
+      },
+      movementStateConfig: {
+        primaryAngle: 'externalRotation',
+        direction: 'INCREASING',
+        restAngle: 18,
+        peakAngle: 38,
+        hysteresisDeg: 5,
+        minStateFrames: 2,
+        cooldownMs: 600,
+        minRepDurationMs: 900,
+        maxRepDurationMs: 15000,
+        positioning:
+          'Please move closer to the camera so your shoulders, elbows and hands are clearly visible.',
+        cues: {
+          IDLE: 'Tuck your elbows in, forearms pointing at the camera, to begin.',
+          UP: 'Slowly rotate your forearm outwards.',
+          GOING_DOWN: 'Keep rotating outwards - elbow stays against your side.',
+          DOWN: 'Movement completed - now slowly return to the front.',
+          GOING_UP: 'Return your forearm to point forwards.',
+          REP: 'Repetition complete - forearms forward before the next one.',
+        },
+      },
+      postureRules: [
+        {
+          code: 'INCOMPLETE_ROM',
+          angle: 'externalRotation',
+          when: 'at_peak',
+          min: 43,
+          joint: 'shoulder',
+          message: 'Move further - rotate your hand a little further out.',
+        },
+        {
+          code: 'ELBOW_DRIFT',
+          angle: '_upperArm',
+          when: 'always',
+          max: 20,
+          joint: 'elbow',
+          message: 'Keep your elbow tucked against your side.',
+        },
+        {
+          code: 'EXCESSIVE_MOVEMENT',
+          angle: '_forearmLevel',
+          when: 'always',
+          max: 0.45,
+          joint: 'elbow',
+          message: 'Keep your elbow bent to 90 degrees with your forearm level.',
+        },
+        // Lifting the whole arm sideways also carries the hand outwards, so
+        // counting stops rather than only marking the repetition down.
+        {
+          gate: true,
+          code: 'ELBOW_DRIFT',
+          angle: '_upperArm',
+          max: 32,
+          joint: 'elbow',
+          message:
+            'Bring your elbow back against your side - rotate, do not lift. Counting is paused.',
+        },
+        frontViewGate(0.65),
+      ],
+      minVisibility: 0.5,
+      repCorrectnessThreshold: 70,
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // Wall Arm Slides - front view
+  // -----------------------------------------------------------------------
+  {
+    slug: 'wall-arm-slides',
+    name: 'Wall Arm Slides',
+    description:
+      'Sliding both arms up and down a wall, to improve overhead shoulder mobility and shoulder-blade control.',
+    instructions:
+      'Stand with your back against a wall, elbows out at shoulder height and bent so your hands point up, with the backs of your arms on the wall. Slowly slide both arms up overhead as far as is comfortable. Pause, then slide back down until your elbows are at shoulder height. Keep your back on the wall.',
+    category: 'Upper Body',
+    difficulty: Difficulty.MEDIUM,
+    targetBodyArea: 'Shoulders, upper back',
+    recommendedView: CameraView.FRONT,
+    framingInstructions:
+      'Stand with your back to the wall FACING the camera, about 1.5 metres away, with your shoulders, elbows and hands visible and enough space above for your raised hands. Your hips and legs do not need to be in frame.',
+    defaultSets: 2,
+    defaultReps: 10,
+    isActive: true,
+    ruleConfig: {
+      version: 1,
+      requiredLandmarks: [
+        'left_shoulder', 'right_shoulder',
+        'left_elbow', 'right_elbow',
+        'left_wrist', 'right_wrist',
+      ],
+      angleDefinitions: {
+        // Upper arm against vertical: 0 deg hanging, 90 deg at shoulder
+        // height, 180 deg straight overhead.
+        leftArm: { type: 'vertical', upper: 'left_shoulder', lower: 'left_elbow' },
+        rightArm: { type: 'vertical', upper: 'right_shoulder', lower: 'right_elbow' },
+        // `min`: both arms slide together, so the lower arm has to arrive.
+        armSlide: { type: 'min', of: ['leftArm', 'rightArm'], requireAll: true },
+        _higherArm: { type: 'max', of: ['leftArm', 'rightArm'] },
+
+        // Forearm against vertical: 0 deg = hand directly above the elbow.
+        leftForearm: { type: 'vertical', upper: 'left_wrist', lower: 'left_elbow' },
+        rightForearm: { type: 'vertical', upper: 'right_wrist', lower: 'right_elbow' },
+        _forearm: { type: 'max', of: ['leftForearm', 'rightForearm'] },
+
+        _handGap: { type: 'gap_y', a: 'left_wrist', b: 'right_wrist' },
+        _shoulderWidth: { type: 'gap_x', a: 'left_shoulder', b: 'right_shoulder' },
+        _handLevel: {
+          type: 'ratio',
+          numerator: '_handGap',
+          denominator: '_shoulderWidth',
+        },
+        _trunkTilt: { type: 'vertical', upper: 'mid_shoulder', lower: 'mid_hip' },
+        _leftArmLength: { type: 'distance', a: 'left_shoulder', b: 'left_elbow' },
+        _rightArmLength: { type: 'distance', a: 'right_shoulder', b: 'right_elbow' },
+        _armLength: { type: 'max', of: ['_leftArmLength', '_rightArmLength'] },
+        _frontalRatio: {
+          type: 'ratio',
+          numerator: '_shoulderWidth',
+          denominator: '_armLength',
+        },
+      },
+      movementStateConfig: {
+        primaryAngle: 'armSlide',
+        direction: 'INCREASING',
+        restAngle: 100,
+        peakAngle: 135,
+        hysteresisDeg: 8,
+        minStateFrames: 2,
+        cooldownMs: 700,
+        minRepDurationMs: 1200,
+        maxRepDurationMs: 20000,
+        positioning:
+          'Please adjust your position so your shoulders, elbows and hands stay clearly visible, including when your arms are raised.',
+        cues: {
+          IDLE: 'Back against the wall, elbows at shoulder height, hands up, to begin.',
+          UP: 'Slowly slide both arms up the wall.',
+          GOING_DOWN: 'Keep sliding up - reach overhead.',
+          DOWN: 'Movement completed - now slide your arms back down.',
+          GOING_UP: 'Return your elbows to shoulder height.',
+          REP: 'Repetition complete - elbows at shoulder height before the next one.',
+        },
+      },
+      postureRules: [
+        {
+          code: 'INCOMPLETE_ROM',
+          angle: 'armSlide',
+          when: 'at_peak',
+          min: 142,
+          joint: 'shoulder',
+          message: 'Move further - slide your arms a little higher.',
+        },
+        {
+          code: 'ELBOW_DRIFT',
+          angle: '_forearm',
+          when: 'always',
+          max: 45,
+          joint: 'elbow',
+          message: 'Keep your hands above your elbows, forearms pointing up.',
+        },
+        {
+          code: 'EXCESSIVE_MOVEMENT',
+          angle: 'armSlide',
+          when: 'at_rest',
+          min: 55,
+          joint: 'elbow',
+          message: 'Do not drop your elbows - stop at about shoulder height.',
+        },
+        {
+          code: 'ASYMMETRIC_LOAD',
+          angle: '_handLevel',
+          when: 'always',
+          max: 0.4,
+          joint: 'shoulder',
+          message: 'Slide both arms evenly - one hand is higher than the other.',
+        },
+        {
+          code: 'TRUNK_COMPENSATION',
+          angle: '_trunkTilt',
+          when: 'always',
+          max: 10,
+          joint: 'trunk',
+          message: 'Keep your back flat on the wall - do not lean to one side.',
+        },
+        // Hands pointing down is raising the arms sideways, not a wall slide.
+        {
+          gate: true,
+          code: 'ELBOW_DRIFT',
+          angle: '_forearm',
+          max: 80,
+          joint: 'elbow',
+          message:
+            'Bend your elbows so your hands point up, above your elbows. Counting is paused.',
+        },
+        frontViewGate(0.65),
+      ],
+      minVisibility: 0.5,
+      repCorrectnessThreshold: 70,
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // Sit-to-Stand - side view
+  // -----------------------------------------------------------------------
+  {
+    slug: 'sit-to-stand',
+    name: 'Sit-to-Stand',
+    description:
+      'Standing up from a chair and sitting back down, to rebuild leg strength, balance and everyday independence.',
+    instructions:
+      'Sit towards the front of a sturdy chair with your feet flat and hip-width apart. Lean slightly forward and stand up fully, without using your hands if you can. Pause, then slowly sit back down with control. Place the chair against a wall so it cannot slide.',
+    category: 'Balance and Mobility',
+    difficulty: Difficulty.MEDIUM,
+    targetBodyArea: 'Thighs, hips, balance',
+    recommendedView: CameraView.SIDE,
+    framingInstructions:
+      'Place the chair SIDE-ON to the camera, about 2.5-3 metres away, so your entire body from head to feet and the whole chair stay in frame both sitting and standing. The side you select is the side that faces the camera - nothing should block its hip, knee or ankle.',
+    defaultSets: 3,
+    defaultReps: 8,
+    sideMode: ExerciseSideMode.FACING,
+    isActive: true,
+    ruleConfig: {
+      version: 1,
+      requiredLandmarks: [
+        '{side}_shoulder', '{side}_hip', '{side}_knee', '{side}_ankle',
+      ],
+      angleDefinitions: {
+        knee: { type: 'joint', a: '{side}_hip', b: '{side}_knee', c: '{side}_ankle' },
+        hip: { type: 'joint', a: '{side}_shoulder', b: '{side}_hip', c: '{side}_knee' },
+        trunkLean: { type: 'vertical', upper: '{side}_shoulder', lower: '{side}_hip' },
+        // Standing means the knee AND the hip are both open. Straightening
+        // the leg while seated opens only the knee; leaning back in the chair
+        // opens only the hip.
+        _standing: { type: 'min', of: ['knee', 'hip'], requireAll: true },
+        ...sideViewMeasures(),
+      },
+      movementStateConfig: {
+        primaryAngle: '_standing',
+        // Rest is SITTING and the peak is standing, so one repetition is
+        // up and back down.
+        direction: 'INCREASING',
+        restAngle: 115,
+        peakAngle: 150,
+        hysteresisDeg: 8,
+        minStateFrames: 2,
+        cooldownMs: 800,
+        minRepDurationMs: 1200,
+        maxRepDurationMs: 20000,
+        positioning:
+          'Please move slightly away from the camera so your entire body and the chair are visible.',
+        cues: {
+          IDLE: 'Sit on the chair, {side} side towards the camera, to begin.',
+          UP: 'Lean slightly forward and stand up.',
+          GOING_DOWN: 'Keep rising - stand up fully.',
+          DOWN: 'Movement completed - now slowly sit back down.',
+          GOING_UP: 'Lower yourself slowly onto the chair.',
+          REP: 'Repetition complete - sit fully before the next one.',
+        },
+      },
+      postureRules: [
+        {
+          code: 'INCOMPLETE_ROM',
+          angle: '_standing',
+          when: 'at_peak',
+          min: 158,
+          joint: 'hip',
+          message: 'Stand up fully - straighten your hips and knees.',
+        },
+        {
+          code: 'TRUNK_LEAN',
+          angle: 'trunkLean',
+          when: 'always',
+          max: 55,
+          joint: 'trunk',
+          message: 'Do not bend so far forward - push up through your legs.',
+        },
+        ...sideViewGates('sit-to-stand'),
+      ],
+      minVisibility: 0.5,
+      repCorrectnessThreshold: 70,
+    },
+  },
+
+  // -----------------------------------------------------------------------
+  // Heel-to-Toe Raises - side view
+  // -----------------------------------------------------------------------
+  {
+    slug: 'heel-to-toe-raises',
+    name: 'Heel-to-Toe Raises',
+    description:
+      'Rising onto the toes, then rocking back to lift the toes, to strengthen the lower legs and improve ankle control and balance.',
+    instructions:
+      'Stand tall beside a wall or sturdy chair and hold it lightly for balance. Keeping your knees straight, slowly lift both heels and rise onto your toes. Pause, lower your heels with control, then lift your toes briefly before placing your feet flat. That is one repetition.',
+    category: 'Balance and Mobility',
+    difficulty: Difficulty.EASY,
+    targetBodyArea: 'Calves, ankles, balance',
+    recommendedView: CameraView.SIDE,
+    framingInstructions:
+      'Stand SIDE-ON to the camera, about 1.5-2 metres away, with your hips, knees, ankles and feet clearly visible. Your upper body does not need to be in frame. Keep the camera still, and stand with your feet flat for a moment before you start, so your starting height can be measured.',
+    defaultSets: 3,
+    defaultReps: 10,
+    sideMode: ExerciseSideMode.FACING,
+    isActive: true,
+    ruleConfig: {
+      version: 1,
+      // YOLOv8 pose has no heel or toe landmarks; the ankle is the lowest
+      // point it can see.
+      requiredLandmarks: ['{side}_hip', '{side}_knee', '{side}_ankle'],
+      angleDefinitions: {
+        knee: { type: 'joint', a: '{side}_hip', b: '{side}_knee', c: '{side}_ankle' },
+        // Lifting the heels raises the ankle AND the whole leg above it by
+        // the same amount - typically 6-8% of leg length. Requiring both
+        // rules out lifting one foot or bending the knee. The toe-lift phase
+        // barely moves the ankle and is NOT measured: it is prompted by the
+        // REP cue only.
+        _ankleRise: {
+          type: 'rise',
+          point: '{side}_ankle',
+          over: ['{side}_hip', '{side}_ankle'],
+          resetAbove: 0.16,
+        },
+        _hipRise: {
+          type: 'rise',
+          point: '{side}_hip',
+          over: ['{side}_hip', '{side}_ankle'],
+          resetAbove: 0.16,
+        },
+        _heelRaise: {
+          type: 'min',
+          of: ['_ankleRise', '_hipRise'],
+          requireAll: true,
+        },
+        // Side-on check from the hips, so no shoulders are needed.
+        _hipWidth: { type: 'gap_x', a: 'left_hip', b: 'right_hip' },
+        _thighLength: { type: 'distance', a: '{side}_hip', b: '{side}_knee' },
+        _frontalRatio: {
+          type: 'ratio',
+          numerator: '_hipWidth',
+          denominator: '_thighLength',
+        },
+        _facingGap: {
+          type: 'confidence_gap',
+          subject: ['{side}_hip', '{side}_knee', '{side}_ankle'],
+          other: ['{other}_hip', '{other}_knee', '{other}_ankle'],
+        },
+        // Checked only when the shoulders happen to be in frame.
+        _trunkLean: { type: 'vertical', upper: '{side}_shoulder', lower: '{side}_hip' },
+      },
+      movementStateConfig: {
+        primaryAngle: '_heelRaise',
+        direction: 'INCREASING',
+        // Fractions of leg length, not degrees.
+        restAngle: 0.015,
+        peakAngle: 0.035,
+        hysteresisDeg: 0.006,
+        minStateFrames: 2,
+        cooldownMs: 800,
+        minRepDurationMs: 900,
+        maxRepDurationMs: 10000,
+        positioning:
+          'Please position yourself so your hips, knees and ankles are visible.',
+        cues: {
+          IDLE: 'Stand still with your feet flat, {side} side towards the camera.',
+          UP: 'Slowly lift your heels and rise onto your toes.',
+          GOING_DOWN: 'Keep rising - lift your heels higher.',
+          DOWN: 'Movement completed - now slowly lower your heels.',
+          GOING_UP: 'Lower your heels with control.',
+          REP: 'Repetition complete - lift your toes briefly, then place your feet flat.',
+        },
+      },
+      postureRules: [
+        {
+          code: 'INCOMPLETE_ROM',
+          angle: '_heelRaise',
+          when: 'at_peak',
+          min: 0.042,
+          joint: 'ankle',
+          message: 'Move further - lift your heels a little higher.',
+        },
+        {
+          code: 'KNEE_FLEXED',
+          angle: 'knee',
+          when: 'always',
+          min: 155,
+          joint: 'knee',
+          message: 'Keep your knees straight - lift with your ankles.',
+        },
+        {
+          code: 'LOSS_OF_BALANCE',
+          angle: '_trunkLean',
+          when: 'always',
+          max: 15,
+          joint: 'trunk',
+          message: 'Stay upright - hold a wall or chair for balance.',
+        },
+        {
+          gate: true,
+          code: 'WRONG_CAMERA_VIEW',
+          angle: '_frontalRatio',
+          max: 0.42,
+          message:
+            'Incorrect camera position - stand side-on, with your {side} hip pointing at the camera. Counting is paused.',
+        },
+        {
+          gate: true,
+          code: 'WRONG_SIDE_FACING',
+          angle: '_facingGap',
+          max: 0.2,
+          message:
+            'Turn around - your {side} side must face the camera for the heel raise. Counting is paused.',
+        },
       ],
       minVisibility: 0.5,
       repCorrectnessThreshold: 70,
