@@ -332,6 +332,13 @@ export interface ProgressData {
     slug: string;
     side?: BodySide | null;
     name: string;
+    /** Furthest reached, in degrees; null where it is not measured. */
+    range?: {
+      first: number;
+      latest: number;
+      best: number;
+      sessions: number;
+    } | null;
     sessions: number;
     averageScore: number | null;
     totalReps: number;
@@ -406,6 +413,16 @@ export interface PoseError {
   expected?: Record<string, number> | null;
 }
 
+/** Degrees moved from the patient's own starting position. */
+export interface PersonalRange {
+  current: number;
+  /** 80% of what they have shown they can do; beating it is optional. */
+  target: number;
+  best: number | null;
+  /** True until their first repetition has shown what they can do. */
+  calibrating: boolean;
+}
+
 export interface PoseUpdateData {
   sessionId: string;
   exercise: string;
@@ -443,6 +460,11 @@ export interface PoseUpdateData {
    * defines no cues or counting is paused.
    */
   guidance?: string | null;
+  /**
+   * The patient's own target, for exercises that adapt to them. Absent on
+   * exercises with a fixed target.
+   */
+  range?: PersonalRange | null;
   latencyMs: {
     decode: number;
     inference: number;
@@ -464,6 +486,8 @@ export interface RepCompletedData {
   angleSummary: Record<string, AngleStat>;
   /** False when the backend could not store it - surfaced, never hidden. */
   persisted: boolean;
+  /** Further than this patient has ever gone in this exercise. */
+  newBest?: boolean;
 }
 
 export interface SessionReadyData {

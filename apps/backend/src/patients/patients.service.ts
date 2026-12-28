@@ -9,6 +9,7 @@ import { AccessControlService } from '../common/access/access-control.service';
 import type { AuthUser } from '../common/decorators/current-user.decorator';
 import { AppError, AppErrorCode } from '../common/errors/app-error';
 import { PrismaService } from '../prisma/prisma.service';
+import { rangeOf } from '../sessions/personal-range';
 
 @Injectable()
 export class PatientsService {
@@ -266,7 +267,10 @@ export class PatientsService {
     const sessions = await this.prisma.exerciseSession.findMany({
       where: { patientId: patientProfileId, status: SessionStatus.COMPLETED },
       orderBy: { startedAt: 'asc' },
-      include: { exercise: { select: { slug: true, name: true } } },
+      include: {
+        exercise: { select: { slug: true, name: true } },
+        report: { select: { angleStats: true } },
+      },
     });
 
     const timeline = sessions.map((s) => ({
@@ -296,6 +300,7 @@ export class PatientsService {
         scores: number[];
         reps: number;
         correct: number;
+        ranges: number[];
       }
     >();
     for (const s of sessions) {
@@ -307,10 +312,13 @@ export class PatientsService {
         scores: [],
         reps: 0,
         correct: 0,
+        ranges: [],
       };
       if (s.performanceScore !== null) entry.scores.push(s.performanceScore);
       entry.reps += s.totalReps;
       entry.correct += s.correctReps;
+      const range = rangeOf(s.report?.angleStats);
+      if (range !== null) entry.ranges.push(range);
       byExercise.set(key, entry);
     }
 
@@ -364,6 +372,17 @@ export class PatientsService {
             : null,
         totalReps: entry.reps,
         correctReps: entry.correct,
+        // Furthest reached in the first and the latest session, in degrees.
+        // Null where it was not recorded: older sessions, fixed targets.
+        range:
+          entry.ranges.length > 0
+            ? {
+                first: Math.round(entry.ranges[0]),
+                latest: Math.round(entry.ranges[entry.ranges.length - 1]),
+                best: Math.round(Math.max(...entry.ranges)),
+                sessions: entry.ranges.length,
+              }
+            : null,
       })),
       recurringIssues: errorCounts.map((e) => ({
         code: e.code,

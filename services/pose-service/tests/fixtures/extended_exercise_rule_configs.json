@@ -60,6 +60,15 @@
       "movementStateConfig": {
         "primaryAngle": "neckAngle",
         "direction": "INCREASING",
+        "personalRange": {
+          "floor": 10,
+          "ceiling": 40,
+          "limit": 75,
+          "neutral": [
+            78,
+            115
+          ]
+        },
         "restAngle": 112,
         "peakAngle": 124,
         "hysteresisDeg": 4,
@@ -183,6 +192,15 @@
       "movementStateConfig": {
         "primaryAngle": "neckAngle",
         "direction": "DECREASING",
+        "personalRange": {
+          "floor": 10,
+          "ceiling": 40,
+          "limit": 75,
+          "neutral": [
+            78,
+            115
+          ]
+        },
         "restAngle": 86,
         "peakAngle": 70,
         "hysteresisDeg": 4,
@@ -319,6 +337,12 @@
       "movementStateConfig": {
         "primaryAngle": "trunkRotation",
         "direction": "INCREASING",
+        "personalRange": {
+          "floor": 12,
+          "ceiling": 35,
+          "limit": 85,
+          "reference": 0
+        },
         "restAngle": 8,
         "peakAngle": 18,
         "hysteresisDeg": 3,
@@ -429,6 +453,15 @@
       "movementStateConfig": {
         "primaryAngle": "sideBend",
         "direction": "INCREASING",
+        "personalRange": {
+          "floor": 8,
+          "ceiling": 30,
+          "limit": 60,
+          "neutral": [
+            -10,
+            10
+          ]
+        },
         "restAngle": 5,
         "peakAngle": 14,
         "hysteresisDeg": 3,
@@ -465,6 +498,7 @@
         },
         {
           "code": "WRONG_SIDE_MOVEMENT",
+          "relative": true,
           "angle": "sideBend",
           "when": "always",
           "min": -8,
@@ -547,6 +581,15 @@
       "movementStateConfig": {
         "primaryAngle": "sideBend",
         "direction": "INCREASING",
+        "personalRange": {
+          "floor": 10,
+          "ceiling": 35,
+          "limit": 70,
+          "neutral": [
+            -10,
+            10
+          ]
+        },
         "restAngle": 6,
         "peakAngle": 18,
         "hysteresisDeg": 4,
@@ -583,6 +626,7 @@
         },
         {
           "code": "WRONG_SIDE_MOVEMENT",
+          "relative": true,
           "angle": "sideBend",
           "when": "always",
           "min": -10,
@@ -742,6 +786,12 @@
       "movementStateConfig": {
         "primaryAngle": "armRaise",
         "direction": "INCREASING",
+        "personalRange": {
+          "floor": 42,
+          "ceiling": 75,
+          "limit": 180,
+          "reference": 0
+        },
         "restAngle": 30,
         "peakAngle": 65,
         "hysteresisDeg": 8,
@@ -925,6 +975,12 @@
       "movementStateConfig": {
         "primaryAngle": "externalRotation",
         "direction": "INCREASING",
+        "personalRange": {
+          "floor": 25,
+          "ceiling": 50,
+          "limit": 95,
+          "reference": 0
+        },
         "restAngle": 18,
         "peakAngle": 38,
         "hysteresisDeg": 5,
@@ -1089,6 +1145,12 @@
       "movementStateConfig": {
         "primaryAngle": "armSlide",
         "direction": "INCREASING",
+        "personalRange": {
+          "floor": 22,
+          "ceiling": 60,
+          "limit": 90,
+          "reference": 90
+        },
         "restAngle": 100,
         "peakAngle": 135,
         "hysteresisDeg": 8,

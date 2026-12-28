@@ -59,6 +59,11 @@ from app.geometry.angles import (
 from app.geometry.smoothing import AngleSmoother, AngleTracker
 from app.landmarks.registry import Keypoint, Landmark, PoseFrame, parse_landmark
 from app.state.hold import HoldSnapshot, HoldTracker
+from app.state.personal_range import (
+    PersonalRange,
+    PersonalRangeConfig,
+    RangeSnapshot,
+)
 from app.state.resting import RestingLevel
 from app.state.movement import (
     Direction,
@@ -80,6 +85,14 @@ class GoalType(str, Enum):
     REPS = "REPS"
     #: A sustained position with nothing to count. HoldTracker drives it.
     HOLD = "HOLD"
+
+#: Reported beside the measured angles: degrees moved from the patient's own
+#: starting position. The backend looks for this name - see RANGE_ANGLE there.
+RANGE_ANGLE = "movementRange"
+
+FIRST_REPETITION_CUE = (
+    "Good - go as far as is comfortable, then slowly return."
+)
 
 #: Angle definition types that combine OTHER named angles rather than
 #: measuring landmarks directly. Evaluated in a second pass.
@@ -197,6 +210,9 @@ class RuleConfig:
     #: closer so your shoulders and hands are visible". Optional: exercises
     #: without it keep the general full-body wording.
     positioning: Optional[str] = None
+    #: Present for exercises whose repetition target adapts to the patient.
+    #: Absent, the fixed rest and peak angles apply exactly as written.
+    personal_range: Optional[PersonalRangeConfig] = None
 
     @property
     def counts_reps(self) -> bool:
@@ -256,6 +272,11 @@ class RuleConfig:
             positioning=(
                 str(raw_movement["positioning"])
                 if raw_movement and raw_movement.get("positioning")
+                else None
+            ),
+            personal_range=(
+                PersonalRangeConfig.from_dict(raw_movement["personalRange"])
+                if raw_movement and raw_movement.get("personalRange")
                 else None
             ),
         )
@@ -372,6 +393,10 @@ class FrameAnalysis:
     #: forward", "Now return upright"), or None when the exercise defines none
     #: or tracking is not valid.
     guidance: Optional[str] = None
+    #: The patient's own target and best, for exercises that adapt to them.
+    personal_range: Optional[RangeSnapshot] = None
+    #: This frame's repetition went further than any before it.
+    new_best: bool = False
 
 
 @dataclass(slots=True)
@@ -430,6 +455,8 @@ class BaseExerciseAnalyzer:
         config: RuleConfig,
         initial_rep_count: int = 0,
         initial_held_seconds: float = 0.0,
+        recent_range: Optional[float] = None,
+        best_range: Optional[float] = None,
     ) -> None:
         self.config = config
         self.smoother = AngleSmoother(window=config.smoothing_window)
@@ -440,6 +467,18 @@ class BaseExerciseAnalyzer:
         #: Resting levels for the measurement types that need one, by angle
         #: name. Empty for every exercise that uses none.
         self._resting: dict[str, RestingLevel] = {}
+        #: Learned per patient; None for exercises with fixed thresholds.
+        self.range: Optional[PersonalRange] = (
+            PersonalRange(
+                config.personal_range,
+                config.movement,
+                recent=recent_range,
+                best=best_range,
+            )
+            if config.personal_range is not None
+            and config.goal_type is GoalType.REPS
+            else None
+        )
 
         # HOLD exercises accumulate into the same RepAccumulator, but it is
         # never flushed: with no repetitions to divide the session into, the
@@ -806,6 +845,18 @@ class BaseExerciseAnalyzer:
                 continue
             if not self._rule_applies(rule, state):
                 continue
+            if self.range is not None:
+                # "Go further" was written against a fixed angle. With a
+                # personal target, reaching it IS far enough.
+                if rule.get("code") == ErrorCode.INCOMPLETE_ROM.value:
+                    continue
+                if rule.get("relative"):
+                    if self.range.neutral is None:
+                        continue
+                    name = str(rule.get("angle", ""))
+                    value = angles.get(name)
+                    if value is not None:
+                        angles = {**angles, name: value - self.range.neutral}
             error = self._evaluate_rule(rule, angles)
             if error is not None:
                 errors.append(error)
@@ -885,6 +936,15 @@ class BaseExerciseAnalyzer:
             return None
         if rep_completed and cues.get("REP"):
             return cues["REP"]
+        if (
+            state is MovementState.DOWN
+            and self.range is not None
+            and self.range.snapshot(None).calibrating
+        ):
+            # The floor is passed early in the first repetition. "Movement
+            # completed" there would stop them before they had shown their
+            # range, and set every later target from it.
+            return FIRST_REPETITION_CUE
         return cues.get(state.value)
 
     @staticmethod
@@ -1005,6 +1065,8 @@ class BaseExerciseAnalyzer:
                 tracking_valid = False
         rep_event: Optional[RepEvent] = None
         hold_snapshot: Optional[HoldSnapshot] = None
+        personal_range: Optional[RangeSnapshot] = None
+        new_best = False
 
         if self.hold is not None:
             # --- HOLD: no cycle to advance, so the rules are evaluated
@@ -1026,9 +1088,26 @@ class BaseExerciseAnalyzer:
             )
         else:
             primary = smoothed.get(self.config.movement.primary_angle)
+            before = self.machine.state
+            measured = primary
+            if self.range is not None and tracking_valid and primary is not None:
+                thresholds = self.range.thresholds(
+                    primary, before, now if now is not None else time.monotonic()
+                )
+                if thresholds is None:
+                    measured = None  # still finding their starting position
+                else:
+                    self.machine.config = thresholds
             rep_event = self.machine.update(
-                primary, tracking_valid=tracking_valid, now=now
+                measured, tracking_valid=tracking_valid, now=now
             )
+            if self.range is not None:
+                new_best = self.range.settle(
+                    before, self.machine.state, rep_event is not None
+                )
+                personal_range = self.range.snapshot(
+                    primary if tracking_valid else None
+                )
             if tracking_valid:
                 errors.extend(self.evaluate_posture(smoothed, self.machine.state))
             movement_state = self.machine.state
@@ -1039,6 +1118,11 @@ class BaseExerciseAnalyzer:
             for name, value in smoothed.items()
             if value is not None and not name.startswith("_")
         }
+        if personal_range is not None and self.range.neutral is not None:
+            # Stored with every repetition like any other angle. Its maximum
+            # is how far this patient went, which is what the next session's
+            # target and the progress page are built from.
+            reported[RANGE_ANGLE] = personal_range.current
         guidance = (
             self.guidance_for(movement_state, rep_event is not None)
             if tracking_valid and self.hold is None
@@ -1064,6 +1148,8 @@ class BaseExerciseAnalyzer:
             rep_count=self.rep_count,
             hold=hold_snapshot,
             guidance=guidance,
+            personal_range=personal_range,
+            new_best=new_best,
         )
 
     def flush_rep(self) -> tuple[float, float, dict, dict[str, int]]:
@@ -1128,6 +1214,8 @@ class BaseExerciseAnalyzer:
         self.machine.reset_cycle()
         self.smoother.reset()
         self._resting.clear()
+        if self.range is not None:
+            self.range.reset_attempt()
         if self.hold is not None:
             # Break the streak but keep the accumulated seconds AND the running
             # session statistics: for a hold exercise the accumulator is the

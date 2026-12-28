@@ -48,6 +48,21 @@ import {
  * thresholds are unchanged; only the choice of which limb drives the state
  * machine differs.
  *
+ * Personal range
+ * --------------
+ * Exercises with `movementStateConfig.personalRange` do not ask everyone for
+ * the same angle. The pose service learns how far THIS patient can go and sets
+ * the target at 80% of it (services/pose-service/app/state/personal_range.py):
+ *
+ *   floor / ceiling  least and most the target can ever be, in degrees MOVED
+ *   limit            beyond this the reading is wrong, not the patient
+ *   neutral          band in which their own starting angle is learned, or
+ *   reference        a fixed starting angle, where anatomy sets it
+ *
+ * `peakAngle` stays as the fixed figure the range replaced. Sit-to-stand and
+ * heel raises keep fixed targets on purpose: standing up has to mean standing
+ * up. These figures need physiotherapist review like every other one here.
+ *
  * Camera-view honesty
  * -------------------
  * Single-camera pose estimation is strongly view-dependent, and YOLOv8 returns
@@ -370,6 +385,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'knee',
         direction: 'DECREASING',
+        personalRange: { floor: 30, ceiling: 75, limit: 130, reference: 175 },
         // squat.py _detect_state used >160 standing, 70-120 down. Both are
         // widened here, because those numbers assume a clean side-on angle
         // measurement and a 2-D pose estimate consistently UNDER-reads knee
@@ -482,6 +498,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'elbow',
         direction: 'DECREASING',
+        personalRange: { floor: 45, ceiling: 115, limit: 165, reference: 175 },
         // bicep_curl.py _detect_state: >150 open, <60 curl.
         restAngle: 150,
         peakAngle: 60,
@@ -555,6 +572,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'shoulder',
         direction: 'INCREASING',
+        personalRange: { floor: 45, ceiling: 90, limit: 180, reference: 0 },
         // shoulder_abduction.py _detect_state: <30 down, >90 raised.
         restAngle: 30,
         peakAngle: 90,
@@ -621,35 +639,69 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
         'left_ankle', 'right_ankle',
       ],
       angleDefinitions: {
-        leftHip: { type: 'joint', a: 'left_shoulder', b: 'left_hip', c: 'left_knee' },
-        rightHip: { type: 'joint', a: 'right_shoulder', b: 'right_hip', c: 'right_knee' },
-        // MAX: the raised leg drives the movement, and the hip angle increases
-        // as it lifts. The other leg is deliberately bent in this exercise, so
-        // averaging would halve the reading and stop reps counting.
-        hip: { type: 'max', of: ['leftHip', 'rightHip'] },
+        // Shoulder-hip-ANKLE, not knee. A bent resting leg keeps its foot on
+        // the floor, so this reads ~180 for it throughout; only the leg that
+        // is really off the floor drops below. That is what lets either leg be
+        // used without the patient choosing a side.
+        leftLeg: { type: 'joint', a: 'left_shoulder', b: 'left_hip', c: 'left_ankle' },
+        rightLeg: { type: 'joint', a: 'right_shoulder', b: 'right_hip', c: 'right_ankle' },
+        // MIN: the raised leg drives the movement, 180 flat to ~135 raised.
+        hip: { type: 'min', of: ['leftLeg', 'rightLeg'] },
 
         leftKnee: { type: 'joint', a: 'left_hip', b: 'left_knee', c: 'left_ankle' },
         rightKnee: { type: 'joint', a: 'right_hip', b: 'right_knee', c: 'right_ankle' },
-        // MAX again, and for a specific reason: the resting leg is SUPPOSED to
-        // be bent. Taking the straighter of the two means the rule fires only
-        // when neither leg is extended, which errs towards not penalising a
-        // patient for the leg they were told to bend. The cost is that a
-        // bending working leg can be missed while the resting leg is straight.
-        knee: { type: 'max', of: ['leftKnee', 'rightKnee'] },
+        // The knee of the leg being LIFTED. A leg is only judged once it is
+        // off the floor: until then its own ~180 above wins the max, so the
+        // resting leg is never corrected for the bend it was told to have.
+        _leftLifted: { type: 'max', of: ['leftKnee', 'leftLeg'] },
+        _rightLifted: { type: 'max', of: ['rightKnee', 'rightLeg'] },
+        knee: { type: 'min', of: ['_leftLifted', '_rightLifted'] },
+
+        // 90 = lying flat. Sitting up closes the same angle as lifting a leg.
+        trunkLean: { type: 'vertical', upper: 'mid_shoulder', lower: 'mid_hip' },
       },
       movementStateConfig: {
         primaryAngle: 'hip',
-        direction: 'INCREASING',
-        // straight_leg_raise.py _detect_state: <30 rest, >45 raised.
-        restAngle: 30,
-        peakAngle: 45,
+        direction: 'DECREASING',
+        // The ceiling is the instruction itself: level with the bent knee.
+        personalRange: { floor: 25, ceiling: 45, limit: 100, neutral: [155, 180] },
+        restAngle: 168,
+        peakAngle: 145,
         hysteresisDeg: 6,
         minStateFrames: 2,
         cooldownMs: 600,
         minRepDurationMs: 900,
         maxRepDurationMs: 20000,
+        cues: {
+          IDLE: 'Lie on your back with one leg bent and the other straight.',
+          UP: 'Keep your knee straight and slowly lift the straight leg.',
+          GOING_DOWN: 'Keep lifting, knee straight.',
+          DOWN: 'Movement completed - now lower your leg slowly.',
+          GOING_UP: 'Lower your leg all the way down, under control.',
+          REP: 'Repetition complete.',
+        },
       },
       postureRules: [
+        {
+          gate: true,
+          code: 'TRUNK_LEAN',
+          angle: 'trunkLean',
+          min: 65,
+          joint: 'trunk',
+          message:
+            'Lie flat on your back, side-on to the camera. Counting is paused.',
+        },
+        {
+          // 155 = 180 minus the 25-degree floor above: any bent-knee lift high
+          // enough to count is therefore paused before it can.
+          gate: true,
+          code: 'KNEE_FLEXED',
+          angle: 'knee',
+          min: 155,
+          joint: 'knee',
+          message:
+            'Straighten the knee of the leg you are lifting. Counting is paused.',
+        },
         {
           // straight_leg_raise.py: knee_angle < 160 -> "Keep knee straight".
           code: 'KNEE_FLEXED',
@@ -659,11 +711,10 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
           joint: 'knee',
         },
         {
-          // straight_leg_raise.py: raised and hip < 50 -> "Lift slowly".
           code: 'INCOMPLETE_ROM',
           angle: 'hip',
           when: 'at_peak',
-          min: 50,
+          max: 140,
           joint: 'hip',
         },
       ],
@@ -827,6 +878,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'trunkFlexion',
         direction: 'INCREASING',
+        personalRange: { floor: 25, ceiling: 70, limit: 120, reference: 0 },
         // Below 15 deg is standing; past 45 deg is a clear forward bend.
         // Posture adjustments and small sways stay inside the rest band
         // (plus 6 deg hysteresis) and are never counted.
@@ -946,6 +998,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'neckTilt',
         direction: 'INCREASING',
+        personalRange: { floor: 8, ceiling: 35, limit: 70, neutral: [-12, 12] },
         // Normal lateral flexion is roughly 35-45 deg, but on camera the
         // eye-line tilt reads lower than the true neck angle, and 25 deg
         // in practice demanded ear-to-shoulder. 15 deg is a clear tilt most
@@ -985,6 +1038,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
         },
         {
           code: 'WRONG_SIDE_MOVEMENT',
+          relative: true,
           angle: 'neckTilt',
           when: 'always',
           min: -10,
@@ -1071,6 +1125,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'knee',
         direction: 'INCREASING',
+        personalRange: { floor: 32, ceiling: 75, limit: 95, reference: 90 },
         // Seated rest is ~90 deg; below 110 counts as bent. Past 155 is a
         // clear extension.
         restAngle: 110,
@@ -1194,6 +1249,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'hipExtension',
         direction: 'INCREASING',
+        personalRange: { floor: 8, ceiling: 20, limit: 50, neutral: [-12, 12] },
         // True hip extension is only about 10-20 deg, so the bands are
         // narrow: under 6 deg is standing, past 18 deg is a kickback. The
         // 5-frame median filter, 3-frame dwell and 3 deg hysteresis are what
@@ -1317,6 +1373,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'elbow',
         direction: 'INCREASING',
+        personalRange: { floor: 20, ceiling: 75, limit: 95, reference: 90 },
         // Bent start below 95 deg; straight past 155 deg.
         restAngle: 95,
         peakAngle: 155,
@@ -1411,6 +1468,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'neckAngle',
         direction: 'INCREASING',
+        personalRange: { floor: 10, ceiling: 40, limit: 75, neutral: [78, 115] },
         // Looking straight ahead read 89-106 deg for the people in five real
         // photos through YOLOv8n, so the rest band is set outside that spread
         // and the peak is within reach from either end of it.
@@ -1484,6 +1542,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'neckAngle',
         direction: 'DECREASING',
+        personalRange: { floor: 10, ceiling: 40, limit: 75, neutral: [78, 115] },
         // Outside the 89-106 deg spread of a neutral head, as for flexion.
         restAngle: 86,
         peakAngle: 70,
@@ -1593,6 +1652,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'trunkRotation',
         direction: 'INCREASING',
+        personalRange: { floor: 12, ceiling: 35, limit: 85, reference: 0 },
         restAngle: 8,
         peakAngle: 18,
         hysteresisDeg: 3,
@@ -1676,6 +1736,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'sideBend',
         direction: 'INCREASING',
+        personalRange: { floor: 8, ceiling: 30, limit: 60, neutral: [-10, 10] },
         // Seated, the pelvis is fixed, so the reachable bend is smaller than
         // standing.
         restAngle: 5,
@@ -1715,6 +1776,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
         },
         {
           code: 'WRONG_SIDE_MOVEMENT',
+          relative: true,
           angle: 'sideBend',
           when: 'always',
           min: -8,
@@ -1767,6 +1829,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'sideBend',
         direction: 'INCREASING',
+        personalRange: { floor: 10, ceiling: 35, limit: 70, neutral: [-10, 10] },
         restAngle: 6,
         peakAngle: 18,
         hysteresisDeg: 4,
@@ -1804,6 +1867,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
         },
         {
           code: 'WRONG_SIDE_MOVEMENT',
+          relative: true,
           angle: 'sideBend',
           when: 'always',
           min: -10,
@@ -1924,6 +1988,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'armRaise',
         direction: 'INCREASING',
+        personalRange: { floor: 42, ceiling: 75, limit: 180, reference: 0 },
         restAngle: 30,
         peakAngle: 65,
         hysteresisDeg: 8,
@@ -2061,6 +2126,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'externalRotation',
         direction: 'INCREASING',
+        personalRange: { floor: 25, ceiling: 50, limit: 95, reference: 0 },
         restAngle: 18,
         peakAngle: 38,
         hysteresisDeg: 5,
@@ -2182,6 +2248,7 @@ export const EXERCISE_SEEDS: ExerciseSeed[] = [
       movementStateConfig: {
         primaryAngle: 'armSlide',
         direction: 'INCREASING',
+        personalRange: { floor: 22, ceiling: 60, limit: 90, reference: 90 },
         restAngle: 100,
         peakAngle: 135,
         hysteresisDeg: 8,

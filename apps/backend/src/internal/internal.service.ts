@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
+  BodySide,
   ExerciseGoalType,
   Prisma,
   SessionStatus,
@@ -7,6 +8,7 @@ import {
 } from '@prisma/client';
 import { AppError, AppErrorCode } from '../common/errors/app-error';
 import { PrismaService } from '../prisma/prisma.service';
+import { rangesOf, startingRange } from '../sessions/personal-range';
 import type { IngestHoldDto, IngestRepDto } from './dto/internal.dto';
 
 /**
@@ -131,6 +133,7 @@ export class InternalService {
     const currentPersistedRepCount = await this.prisma.repResult.count({
       where: { sessionId },
     });
+    const range = await this.personalRange(session);
 
     return {
       sessionId: session.id,
@@ -157,6 +160,10 @@ export class InternalService {
       // service substitutes it into the rule config; it never takes a side
       // from the browser.
       side: session.side,
+      // How far this patient usually, and at most, moves in this exercise on
+      // this side. Null the first time, and for fixed-target exercises.
+      recentRange: range.recent,
+      bestRange: range.best,
       ruleConfig: {
         requiredLandmarks: ruleConfig.requiredLandmarks,
         angleDefinitions: ruleConfig.angleDefinitions,
@@ -167,6 +174,45 @@ export class InternalService {
         validationStatus: ruleConfig.validationStatus,
       },
     };
+  }
+
+  /**
+   * This patient's own history in this exercise. Left and right are looked up
+   * separately - a stiff left neck says nothing about the right.
+   *
+   * Three months, so that a target from before a long break or an operation
+   * is not what a returning patient is met with.
+   */
+  private async personalRange(session: {
+    id: string;
+    patientId: string;
+    exerciseId: string;
+    side: BodySide | null;
+  }) {
+    const reps = { select: { angleSummary: true } } as const;
+    const [current, previous] = await Promise.all([
+      this.prisma.repResult.findMany({
+        where: { sessionId: session.id },
+        ...reps,
+      }),
+      this.prisma.exerciseSession.findMany({
+        where: {
+          id: { not: session.id },
+          patientId: session.patientId,
+          exerciseId: session.exerciseId,
+          side: session.side,
+          status: SessionStatus.COMPLETED,
+          startedAt: { gte: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) },
+        },
+        orderBy: { startedAt: 'desc' },
+        take: 10,
+        select: { reps },
+      }),
+    ]);
+    return startingRange(
+      rangesOf(current),
+      previous.map((s) => rangesOf(s.reps)),
+    );
   }
 
   /**

@@ -83,6 +83,15 @@ class LatencyDto(BaseModel):
     total: float = 0.0
 
 
+class PersonalRangeDto(BaseModel):
+    """Degrees moved from the patient's own starting position."""
+
+    current: float
+    target: float
+    best: Optional[float] = None
+    calibrating: bool
+
+
 class PoseAnalysisData(BaseModel):
     sessionId: str
     exercise: str
@@ -112,6 +121,8 @@ class PoseAnalysisData(BaseModel):
     #: ("Bend further forward", "Now return upright"). None when the exercise
     #: defines no cues or tracking is paused.
     guidance: Optional[str] = None
+    #: Present when the repetition target adapts to the patient.
+    range: Optional[PersonalRangeDto] = None
     latencyMs: LatencyDto
     timestamp: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
@@ -136,6 +147,8 @@ class RepCompletedData(BaseModel):
     targetTotalReps: int
     angleSummary: dict[str, dict[str, float]] = Field(default_factory=dict)
     persisted: bool = False
+    #: Further than this patient has ever gone in this exercise.
+    newBest: bool = False
 
 
 class RepCompletedMessage(BaseModel):

@@ -328,7 +328,13 @@ def test_clean_movement_raises_no_form_errors(slug):
 
 @pytest.mark.parametrize("slug", SLUGS)
 def test_partial_movement_is_not_counted(slug):
-    assert Session(slug).reps(3, peak=CASES[slug].partial) == 0
+    session = Session(slug)
+    if session.analyzer.range is None:
+        assert session.reps(3, peak=CASES[slug].partial) == 0
+        return
+    # The target is the patient's own, so they first have to show it.
+    assert session.reps(1) == 1
+    assert session.reps(2, peak=CASES[slug].partial) == 1
 
 
 @pytest.mark.parametrize("slug", SLUGS)

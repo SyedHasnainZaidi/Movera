@@ -29,6 +29,10 @@ class SessionRejectedError(RuntimeError):
     """The backend refused this session - do not retry, close the socket."""
 
 
+def _optional_float(value: Any) -> Optional[float]:
+    return None if value is None else float(value)
+
+
 @dataclass(frozen=True, slots=True)
 class AnalyzerContext:
     """Authoritative session parameters, fetched from the backend.
@@ -61,6 +65,10 @@ class AnalyzerContext:
     #: "LEFT" / "RIGHT" for a side-specific session, chosen by the patient and
     #: stored on the session row; None for exercises without a side.
     side: Optional[str] = None
+    #: How far this patient usually and at most moves in this exercise, in
+    #: degrees, from their earlier repetitions. None the first time.
+    recent_range: Optional[float] = None
+    best_range: Optional[float] = None
 
     @property
     def counts_reps(self) -> bool:
@@ -87,6 +95,8 @@ class AnalyzerContext:
             target_hold_sec=float(payload.get("targetHoldSec") or 0.0),
             current_held_seconds=float(payload.get("currentHeldSec") or 0.0),
             side=str(payload["side"]) if payload.get("side") else None,
+            recent_range=_optional_float(payload.get("recentRange")),
+            best_range=_optional_float(payload.get("bestRange")),
         )
 
 

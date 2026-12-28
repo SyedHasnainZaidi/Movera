@@ -69,12 +69,16 @@ def build_analyzer(
     config: RuleConfig,
     initial_rep_count: int = 0,
     initial_held_seconds: float = 0.0,
+    recent_range: float | None = None,
+    best_range: float | None = None,
 ) -> BaseExerciseAnalyzer:
     analyzer_cls = _OVERRIDES.get(config.exercise_slug, BaseExerciseAnalyzer)
     return analyzer_cls(
         config,
         initial_rep_count=initial_rep_count,
         initial_held_seconds=initial_held_seconds,
+        recent_range=recent_range,
+        best_range=best_range,
     )
 
 
