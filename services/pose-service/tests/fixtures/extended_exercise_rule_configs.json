@@ -1,0 +1,1433 @@
+{
+  "neck-flexion": {
+    "sideMode": "FACING",
+    "recommendedView": "SIDE",
+    "ruleConfig": {
+      "version": 1,
+      "requiredLandmarks": [
+        "nose",
+        "{side}_ear",
+        "{side}_shoulder"
+      ],
+      "angleDefinitions": {
+        "neckAngle": {
+          "type": "signed_tilt",
+          "pivot": "{side}_ear",
+          "end": "nose",
+          "reference": "up",
+          "facing": [
+            "{side}_ear",
+            "nose"
+          ]
+        },
+        "_trunkLean": {
+          "type": "signed_tilt",
+          "pivot": "{side}_hip",
+          "end": "{side}_shoulder",
+          "reference": "up",
+          "facing": [
+            "{side}_ear",
+            "nose"
+          ]
+        },
+        "_shoulderWidth": {
+          "type": "gap_x",
+          "a": "left_shoulder",
+          "b": "right_shoulder"
+        },
+        "_neckLength": {
+          "type": "distance",
+          "a": "{side}_ear",
+          "b": "{side}_shoulder"
+        },
+        "_frontalRatio": {
+          "type": "ratio",
+          "numerator": "_shoulderWidth",
+          "denominator": "_neckLength"
+        },
+        "_facingGap": {
+          "type": "confidence_gap",
+          "subject": [
+            "{side}_ear",
+            "{side}_shoulder"
+          ],
+          "other": [
+            "{other}_ear",
+            "{other}_shoulder"
+          ]
+        }
+      },
+      "movementStateConfig": {
+        "primaryAngle": "neckAngle",
+        "direction": "INCREASING",
+        "restAngle": 112,
+        "peakAngle": 124,
+        "hysteresisDeg": 4,
+        "minStateFrames": 2,
+        "cooldownMs": 700,
+        "minRepDurationMs": 1000,
+        "maxRepDurationMs": 15000,
+        "positioning": "Position yourself sideways, {side} side to the camera, and ensure your head and shoulders are visible.",
+        "cues": {
+          "IDLE": "Turn your {side} side to the camera and look straight ahead to begin.",
+          "UP": "Slowly lower your chin towards your chest.",
+          "GOING_DOWN": "Keep lowering your chin - a little further.",
+          "DOWN": "Movement completed - now slowly lift your head.",
+          "GOING_UP": "Return to looking straight ahead.",
+          "REP": "Repetition complete - look straight ahead before the next one."
+        }
+      },
+      "postureRules": [
+        {
+          "code": "INCOMPLETE_ROM",
+          "angle": "neckAngle",
+          "when": "at_peak",
+          "min": 128,
+          "joint": "neck",
+          "message": "Move further - bring your chin a little closer to your chest."
+        },
+        {
+          "code": "EXCESSIVE_MOVEMENT",
+          "angle": "neckAngle",
+          "when": "always",
+          "min": 78,
+          "joint": "neck",
+          "message": "Your head is tipping backwards - lower your chin forwards, and return only to looking straight ahead."
+        },
+        {
+          "gate": true,
+          "code": "WRONG_CAMERA_VIEW",
+          "angle": "_frontalRatio",
+          "max": 1,
+          "message": "Incorrect camera position - turn sideways, with your {side} shoulder pointing at the camera. Counting is paused."
+        },
+        {
+          "gate": true,
+          "code": "WRONG_SIDE_FACING",
+          "angle": "_facingGap",
+          "max": 0.2,
+          "message": "Turn around - your {side} side must face the camera for the neck. Counting is paused."
+        },
+        {
+          "gate": true,
+          "code": "TRUNK_COMPENSATION",
+          "angle": "_trunkLean",
+          "min": -15,
+          "max": 15,
+          "joint": "trunk",
+          "message": "Keep your back upright and move only your head. Counting is paused."
+        }
+      ],
+      "minVisibility": 0.5,
+      "repCorrectnessThreshold": 70
+    }
+  },
+  "neck-extension": {
+    "sideMode": "FACING",
+    "recommendedView": "SIDE",
+    "ruleConfig": {
+      "version": 1,
+      "requiredLandmarks": [
+        "nose",
+        "{side}_ear",
+        "{side}_shoulder"
+      ],
+      "angleDefinitions": {
+        "neckAngle": {
+          "type": "signed_tilt",
+          "pivot": "{side}_ear",
+          "end": "nose",
+          "reference": "up",
+          "facing": [
+            "{side}_ear",
+            "nose"
+          ]
+        },
+        "_trunkLean": {
+          "type": "signed_tilt",
+          "pivot": "{side}_hip",
+          "end": "{side}_shoulder",
+          "reference": "up",
+          "facing": [
+            "{side}_ear",
+            "nose"
+          ]
+        },
+        "_shoulderWidth": {
+          "type": "gap_x",
+          "a": "left_shoulder",
+          "b": "right_shoulder"
+        },
+        "_neckLength": {
+          "type": "distance",
+          "a": "{side}_ear",
+          "b": "{side}_shoulder"
+        },
+        "_frontalRatio": {
+          "type": "ratio",
+          "numerator": "_shoulderWidth",
+          "denominator": "_neckLength"
+        },
+        "_facingGap": {
+          "type": "confidence_gap",
+          "subject": [
+            "{side}_ear",
+            "{side}_shoulder"
+          ],
+          "other": [
+            "{other}_ear",
+            "{other}_shoulder"
+          ]
+        }
+      },
+      "movementStateConfig": {
+        "primaryAngle": "neckAngle",
+        "direction": "DECREASING",
+        "restAngle": 86,
+        "peakAngle": 70,
+        "hysteresisDeg": 4,
+        "minStateFrames": 2,
+        "cooldownMs": 700,
+        "minRepDurationMs": 1000,
+        "maxRepDurationMs": 15000,
+        "positioning": "Position yourself sideways, {side} side to the camera, and ensure your head and shoulders are visible.",
+        "cues": {
+          "IDLE": "Turn your {side} side to the camera and look straight ahead to begin.",
+          "UP": "Slowly tilt your head back and look up.",
+          "GOING_DOWN": "Keep looking up - a little further, if comfortable.",
+          "DOWN": "Movement completed - now slowly bring your head forward.",
+          "GOING_UP": "Return to looking straight ahead.",
+          "REP": "Repetition complete - look straight ahead before the next one."
+        }
+      },
+      "postureRules": [
+        {
+          "code": "INCOMPLETE_ROM",
+          "angle": "neckAngle",
+          "when": "at_peak",
+          "max": 66,
+          "joint": "neck",
+          "message": "Move further - look up a little more, if it is comfortable."
+        },
+        {
+          "code": "EXCESSIVE_MOVEMENT",
+          "angle": "neckAngle",
+          "when": "always",
+          "min": 35,
+          "max": 125,
+          "joint": "neck",
+          "message": "Stay in a comfortable range - do not tip your head too far back, and return only to looking straight ahead."
+        },
+        {
+          "gate": true,
+          "code": "WRONG_CAMERA_VIEW",
+          "angle": "_frontalRatio",
+          "max": 1,
+          "message": "Incorrect camera position - turn sideways, with your {side} shoulder pointing at the camera. Counting is paused."
+        },
+        {
+          "gate": true,
+          "code": "WRONG_SIDE_FACING",
+          "angle": "_facingGap",
+          "max": 0.2,
+          "message": "Turn around - your {side} side must face the camera for the neck. Counting is paused."
+        },
+        {
+          "gate": true,
+          "code": "TRUNK_COMPENSATION",
+          "angle": "_trunkLean",
+          "min": -15,
+          "max": 15,
+          "joint": "trunk",
+          "message": "Keep your back upright and move only your head. Counting is paused."
+        }
+      ],
+      "minVisibility": 0.5,
+      "repCorrectnessThreshold": 70
+    }
+  },
+  "seated-trunk-rotation": {
+    "sideMode": "DIRECTION",
+    "recommendedView": "FRONT",
+    "ruleConfig": {
+      "version": 1,
+      "requiredLandmarks": [
+        "nose",
+        "left_shoulder",
+        "right_shoulder",
+        "left_hip",
+        "right_hip"
+      ],
+      "angleDefinitions": {
+        "_shoulderTurn": {
+          "type": "projected_angle",
+          "a": "right_shoulder",
+          "b": "left_shoulder",
+          "direction": [
+            "right_shoulder",
+            "left_shoulder"
+          ],
+          "over": [
+            "mid_shoulder",
+            "mid_hip"
+          ],
+          "measure": "along",
+          "minLength": 0.45
+        },
+        "_headTurn": {
+          "type": "signed_tilt",
+          "pivot": "mid_shoulder",
+          "end": "nose",
+          "reference": [
+            "mid_hip",
+            "mid_shoulder"
+          ],
+          "facing": [
+            "{other}_shoulder",
+            "{side}_shoulder"
+          ]
+        },
+        "trunkRotation": {
+          "type": "min",
+          "of": [
+            "_shoulderTurn",
+            "_headTurn"
+          ],
+          "requireAll": true
+        },
+        "_trunkTilt": {
+          "type": "vertical",
+          "upper": "mid_shoulder",
+          "lower": "mid_hip"
+        },
+        "_shoulderWidth": {
+          "type": "gap_x",
+          "a": "left_shoulder",
+          "b": "right_shoulder"
+        },
+        "_torsoLength": {
+          "type": "distance",
+          "a": "mid_shoulder",
+          "b": "mid_hip"
+        },
+        "_frontalRatio": {
+          "type": "ratio",
+          "numerator": "_shoulderWidth",
+          "denominator": "_torsoLength"
+        }
+      },
+      "movementStateConfig": {
+        "primaryAngle": "trunkRotation",
+        "direction": "INCREASING",
+        "restAngle": 8,
+        "peakAngle": 18,
+        "hysteresisDeg": 3,
+        "minStateFrames": 2,
+        "cooldownMs": 700,
+        "minRepDurationMs": 1200,
+        "maxRepDurationMs": 12000,
+        "positioning": "Face the camera and ensure your head, upper body and hips are visible.",
+        "cues": {
+          "IDLE": "Sit tall and square to the camera to begin.",
+          "UP": "Slowly turn your shoulders and head to your {side}.",
+          "GOING_DOWN": "Keep turning to your {side} - shoulders as well as head.",
+          "DOWN": "Movement completed - now slowly return to the centre.",
+          "GOING_UP": "Return to face the camera.",
+          "REP": "Repetition complete - face the front before the next one."
+        }
+      },
+      "postureRules": [
+        {
+          "code": "INCOMPLETE_ROM",
+          "angle": "trunkRotation",
+          "when": "at_peak",
+          "min": 21,
+          "joint": "trunk",
+          "message": "Move further - turn your shoulders a little more to your {side}."
+        },
+        {
+          "code": "WRONG_SIDE_MOVEMENT",
+          "angle": "_headTurn",
+          "when": "always",
+          "min": -12,
+          "joint": "trunk",
+          "message": "Movement detected on the wrong side - you are turning to your {other}. This session is for the {side} side."
+        },
+        {
+          "code": "TRUNK_LEAN",
+          "angle": "_trunkTilt",
+          "when": "always",
+          "max": 12,
+          "joint": "trunk",
+          "message": "Sit tall - turn without leaning to the side."
+        },
+        {
+          "gate": true,
+          "code": "WRONG_CAMERA_VIEW",
+          "angle": "_frontalRatio",
+          "min": 0.25,
+          "message": "Incorrect camera position - face the camera directly with both shoulders in view. Counting is paused."
+        }
+      ],
+      "minVisibility": 0.5,
+      "repCorrectnessThreshold": 70
+    }
+  },
+  "seated-side-bending": {
+    "sideMode": "DIRECTION",
+    "recommendedView": "FRONT",
+    "ruleConfig": {
+      "version": 1,
+      "requiredLandmarks": [
+        "left_shoulder",
+        "right_shoulder",
+        "left_hip",
+        "right_hip"
+      ],
+      "angleDefinitions": {
+        "sideBend": {
+          "type": "signed_tilt",
+          "pivot": "mid_hip",
+          "end": "mid_shoulder",
+          "reference": "up",
+          "facing": [
+            "{other}_shoulder",
+            "{side}_shoulder"
+          ]
+        },
+        "_hipWidth": {
+          "type": "gap_x",
+          "a": "left_hip",
+          "b": "right_hip"
+        },
+        "_hipDrop": {
+          "type": "gap_y",
+          "a": "left_hip",
+          "b": "right_hip"
+        },
+        "_hipLevel": {
+          "type": "ratio",
+          "numerator": "_hipDrop",
+          "denominator": "_hipWidth"
+        },
+        "_shoulderWidth": {
+          "type": "gap_x",
+          "a": "left_shoulder",
+          "b": "right_shoulder"
+        },
+        "_torsoLength": {
+          "type": "distance",
+          "a": "mid_shoulder",
+          "b": "mid_hip"
+        },
+        "_frontalRatio": {
+          "type": "ratio",
+          "numerator": "_shoulderWidth",
+          "denominator": "_torsoLength"
+        }
+      },
+      "movementStateConfig": {
+        "primaryAngle": "sideBend",
+        "direction": "INCREASING",
+        "restAngle": 5,
+        "peakAngle": 14,
+        "hysteresisDeg": 3,
+        "minStateFrames": 2,
+        "cooldownMs": 700,
+        "minRepDurationMs": 1000,
+        "maxRepDurationMs": 15000,
+        "positioning": "Face the camera and ensure your upper body and hips are visible.",
+        "cues": {
+          "IDLE": "Sit tall facing the camera to begin.",
+          "UP": "Slowly bend sideways to your {side}.",
+          "GOING_DOWN": "Keep bending to your {side} - a little further.",
+          "DOWN": "Movement completed - now slowly return to sitting tall.",
+          "GOING_UP": "Return to sitting upright.",
+          "REP": "Repetition complete - sit tall before the next one."
+        }
+      },
+      "postureRules": [
+        {
+          "code": "INCOMPLETE_ROM",
+          "angle": "sideBend",
+          "when": "at_peak",
+          "min": 17,
+          "joint": "trunk",
+          "message": "Move further - bend a little more to your {side}."
+        },
+        {
+          "code": "EXCESSIVE_MOVEMENT",
+          "angle": "sideBend",
+          "when": "always",
+          "max": 40,
+          "joint": "trunk",
+          "message": "That is further than needed - ease up a little."
+        },
+        {
+          "code": "WRONG_SIDE_MOVEMENT",
+          "angle": "sideBend",
+          "when": "always",
+          "min": -8,
+          "joint": "trunk",
+          "message": "Movement detected on the wrong side - you are bending to your {other}. This session is for the {side} side."
+        },
+        {
+          "code": "HIP_ALIGNMENT",
+          "angle": "_hipLevel",
+          "when": "always",
+          "max": 0.3,
+          "joint": "hip",
+          "message": "Keep both hips on the chair - bend from your waist."
+        },
+        {
+          "gate": true,
+          "code": "WRONG_CAMERA_VIEW",
+          "angle": "_frontalRatio",
+          "min": 0.4,
+          "message": "Incorrect camera position - face the camera directly with both shoulders in view. Counting is paused."
+        }
+      ],
+      "minVisibility": 0.5,
+      "repCorrectnessThreshold": 70
+    }
+  },
+  "standing-side-bends": {
+    "sideMode": "DIRECTION",
+    "recommendedView": "FRONT",
+    "ruleConfig": {
+      "version": 1,
+      "requiredLandmarks": [
+        "left_shoulder",
+        "right_shoulder",
+        "left_hip",
+        "right_hip"
+      ],
+      "angleDefinitions": {
+        "sideBend": {
+          "type": "signed_tilt",
+          "pivot": "mid_hip",
+          "end": "mid_shoulder",
+          "reference": "up",
+          "facing": [
+            "{other}_shoulder",
+            "{side}_shoulder"
+          ]
+        },
+        "_hipWidth": {
+          "type": "gap_x",
+          "a": "left_hip",
+          "b": "right_hip"
+        },
+        "_hipDrop": {
+          "type": "gap_y",
+          "a": "left_hip",
+          "b": "right_hip"
+        },
+        "_hipLevel": {
+          "type": "ratio",
+          "numerator": "_hipDrop",
+          "denominator": "_hipWidth"
+        },
+        "_shoulderWidth": {
+          "type": "gap_x",
+          "a": "left_shoulder",
+          "b": "right_shoulder"
+        },
+        "_torsoLength": {
+          "type": "distance",
+          "a": "mid_shoulder",
+          "b": "mid_hip"
+        },
+        "_frontalRatio": {
+          "type": "ratio",
+          "numerator": "_shoulderWidth",
+          "denominator": "_torsoLength"
+        }
+      },
+      "movementStateConfig": {
+        "primaryAngle": "sideBend",
+        "direction": "INCREASING",
+        "restAngle": 6,
+        "peakAngle": 18,
+        "hysteresisDeg": 4,
+        "minStateFrames": 2,
+        "cooldownMs": 700,
+        "minRepDurationMs": 1000,
+        "maxRepDurationMs": 15000,
+        "positioning": "Face the camera and ensure your upper body and hips are visible.",
+        "cues": {
+          "IDLE": "Stand tall facing the camera to begin.",
+          "UP": "Slowly bend to your {side}, sliding your hand down your thigh.",
+          "GOING_DOWN": "Keep bending to your {side} - a little further.",
+          "DOWN": "Movement completed - now slowly return to standing tall.",
+          "GOING_UP": "Return to standing upright.",
+          "REP": "Repetition complete - stand tall before the next one."
+        }
+      },
+      "postureRules": [
+        {
+          "code": "INCOMPLETE_ROM",
+          "angle": "sideBend",
+          "when": "at_peak",
+          "min": 22,
+          "joint": "trunk",
+          "message": "Move further - slide your {side} hand a little lower."
+        },
+        {
+          "code": "EXCESSIVE_MOVEMENT",
+          "angle": "sideBend",
+          "when": "always",
+          "max": 50,
+          "joint": "trunk",
+          "message": "That is further than needed - ease up a little."
+        },
+        {
+          "code": "WRONG_SIDE_MOVEMENT",
+          "angle": "sideBend",
+          "when": "always",
+          "min": -10,
+          "joint": "trunk",
+          "message": "Movement detected on the wrong side - you are bending to your {other}. This session is for the {side} side."
+        },
+        {
+          "code": "HIP_ALIGNMENT",
+          "angle": "_hipLevel",
+          "when": "always",
+          "max": 0.35,
+          "joint": "hip",
+          "message": "Keep your hips level and still - bend from your waist."
+        },
+        {
+          "gate": true,
+          "code": "WRONG_CAMERA_VIEW",
+          "angle": "_frontalRatio",
+          "min": 0.4,
+          "message": "Incorrect camera position - face the camera directly with both shoulders in view. Counting is paused."
+        }
+      ],
+      "minVisibility": 0.5,
+      "repCorrectnessThreshold": 70
+    }
+  },
+  "front-arm-raise": {
+    "sideMode": "NONE",
+    "recommendedView": "FRONT",
+    "ruleConfig": {
+      "version": 1,
+      "requiredLandmarks": [
+        "left_shoulder",
+        "right_shoulder",
+        "left_elbow",
+        "right_elbow",
+        "left_wrist",
+        "right_wrist",
+        "left_hip",
+        "right_hip"
+      ],
+      "angleDefinitions": {
+        "leftWristRaise": {
+          "type": "projected_angle",
+          "a": "left_shoulder",
+          "b": "left_wrist",
+          "direction": "down",
+          "over": [
+            "mid_shoulder",
+            "mid_hip"
+          ],
+          "measure": "along",
+          "minLength": 0.65
+        },
+        "rightWristRaise": {
+          "type": "projected_angle",
+          "a": "right_shoulder",
+          "b": "right_wrist",
+          "direction": "down",
+          "over": [
+            "mid_shoulder",
+            "mid_hip"
+          ],
+          "measure": "along",
+          "minLength": 0.65
+        },
+        "leftElbowRaise": {
+          "type": "projected_angle",
+          "a": "left_shoulder",
+          "b": "left_elbow",
+          "direction": "down",
+          "over": [
+            "mid_shoulder",
+            "mid_hip"
+          ],
+          "measure": "along",
+          "minLength": 0.35
+        },
+        "rightElbowRaise": {
+          "type": "projected_angle",
+          "a": "right_shoulder",
+          "b": "right_elbow",
+          "direction": "down",
+          "over": [
+            "mid_shoulder",
+            "mid_hip"
+          ],
+          "measure": "along",
+          "minLength": 0.35
+        },
+        "leftArmRaise": {
+          "type": "min",
+          "of": [
+            "leftWristRaise",
+            "leftElbowRaise"
+          ],
+          "requireAll": true
+        },
+        "rightArmRaise": {
+          "type": "min",
+          "of": [
+            "rightWristRaise",
+            "rightElbowRaise"
+          ],
+          "requireAll": true
+        },
+        "armRaise": {
+          "type": "max",
+          "of": [
+            "leftArmRaise",
+            "rightArmRaise"
+          ]
+        },
+        "_leftSpread": {
+          "type": "gap_x",
+          "a": "left_shoulder",
+          "b": "left_wrist"
+        },
+        "_rightSpread": {
+          "type": "gap_x",
+          "a": "right_shoulder",
+          "b": "right_wrist"
+        },
+        "_spread": {
+          "type": "max",
+          "of": [
+            "_leftSpread",
+            "_rightSpread"
+          ]
+        },
+        "_trunkTilt": {
+          "type": "vertical",
+          "upper": "mid_shoulder",
+          "lower": "mid_hip"
+        },
+        "_shoulderWidth": {
+          "type": "gap_x",
+          "a": "left_shoulder",
+          "b": "right_shoulder"
+        },
+        "_torsoLength": {
+          "type": "distance",
+          "a": "mid_shoulder",
+          "b": "mid_hip"
+        },
+        "_frontalRatio": {
+          "type": "ratio",
+          "numerator": "_shoulderWidth",
+          "denominator": "_torsoLength"
+        },
+        "_armSpread": {
+          "type": "ratio",
+          "numerator": "_spread",
+          "denominator": "_shoulderWidth"
+        }
+      },
+      "movementStateConfig": {
+        "primaryAngle": "armRaise",
+        "direction": "INCREASING",
+        "restAngle": 30,
+        "peakAngle": 65,
+        "hysteresisDeg": 8,
+        "minStateFrames": 2,
+        "cooldownMs": 600,
+        "minRepDurationMs": 900,
+        "maxRepDurationMs": 12000,
+        "positioning": "Please adjust your distance so your shoulders, elbows, hands and hips are clearly visible. Your legs are not needed.",
+        "cues": {
+          "IDLE": "Face the camera with your arms down by your sides to begin.",
+          "UP": "Slowly raise your arm forwards to shoulder height.",
+          "GOING_DOWN": "Keep raising - up to shoulder height.",
+          "DOWN": "Movement completed - now lower your arm slowly.",
+          "GOING_UP": "Return your arm to your side.",
+          "REP": "Repetition complete - arms down before the next one."
+        }
+      },
+      "postureRules": [
+        {
+          "code": "INCOMPLETE_ROM",
+          "angle": "armRaise",
+          "when": "at_peak",
+          "min": 72,
+          "joint": "shoulder",
+          "message": "Move further - raise your hand to shoulder height."
+        },
+        {
+          "code": "EXCESSIVE_MOVEMENT",
+          "angle": "armRaise",
+          "when": "at_peak",
+          "max": 125,
+          "joint": "shoulder",
+          "message": "Shoulder height is enough - stop when your hand is level with your shoulder."
+        },
+        {
+          "code": "ELBOW_DRIFT",
+          "angle": "_armSpread",
+          "when": "at_peak",
+          "max": 0.9,
+          "joint": "shoulder",
+          "message": "Raise your arm straight in front of you, not out to the side."
+        },
+        {
+          "code": "TRUNK_COMPENSATION",
+          "angle": "_trunkTilt",
+          "when": "always",
+          "max": 10,
+          "joint": "trunk",
+          "message": "Keep your body still - don't lean to help the arm."
+        },
+        {
+          "gate": true,
+          "code": "WRONG_CAMERA_VIEW",
+          "angle": "_frontalRatio",
+          "min": 0.45,
+          "message": "Incorrect camera position - face the camera directly with both shoulders in view. Counting is paused."
+        }
+      ],
+      "minVisibility": 0.5,
+      "repCorrectnessThreshold": 70
+    }
+  },
+  "shoulder-external-rotation": {
+    "sideMode": "NONE",
+    "recommendedView": "FRONT",
+    "ruleConfig": {
+      "version": 1,
+      "requiredLandmarks": [
+        "left_shoulder",
+        "right_shoulder",
+        "left_elbow",
+        "right_elbow",
+        "left_wrist",
+        "right_wrist"
+      ],
+      "angleDefinitions": {
+        "leftRotation": {
+          "type": "projected_angle",
+          "a": "left_elbow",
+          "b": "left_wrist",
+          "direction": [
+            "right_shoulder",
+            "left_shoulder"
+          ],
+          "over": [
+            "left_shoulder",
+            "left_elbow"
+          ],
+          "measure": "across",
+          "length": 1
+        },
+        "rightRotation": {
+          "type": "projected_angle",
+          "a": "right_elbow",
+          "b": "right_wrist",
+          "direction": [
+            "left_shoulder",
+            "right_shoulder"
+          ],
+          "over": [
+            "right_shoulder",
+            "right_elbow"
+          ],
+          "measure": "across",
+          "length": 1
+        },
+        "externalRotation": {
+          "type": "max",
+          "of": [
+            "leftRotation",
+            "rightRotation"
+          ]
+        },
+        "leftUpperArm": {
+          "type": "vertical",
+          "upper": "left_shoulder",
+          "lower": "left_elbow"
+        },
+        "rightUpperArm": {
+          "type": "vertical",
+          "upper": "right_shoulder",
+          "lower": "right_elbow"
+        },
+        "_upperArm": {
+          "type": "max",
+          "of": [
+            "leftUpperArm",
+            "rightUpperArm"
+          ]
+        },
+        "_leftDrop": {
+          "type": "gap_y",
+          "a": "left_elbow",
+          "b": "left_wrist"
+        },
+        "_rightDrop": {
+          "type": "gap_y",
+          "a": "right_elbow",
+          "b": "right_wrist"
+        },
+        "_drop": {
+          "type": "max",
+          "of": [
+            "_leftDrop",
+            "_rightDrop"
+          ]
+        },
+        "_leftArmLength": {
+          "type": "distance",
+          "a": "left_shoulder",
+          "b": "left_elbow"
+        },
+        "_rightArmLength": {
+          "type": "distance",
+          "a": "right_shoulder",
+          "b": "right_elbow"
+        },
+        "_armLength": {
+          "type": "max",
+          "of": [
+            "_leftArmLength",
+            "_rightArmLength"
+          ]
+        },
+        "_forearmLevel": {
+          "type": "ratio",
+          "numerator": "_drop",
+          "denominator": "_armLength"
+        },
+        "_shoulderWidth": {
+          "type": "gap_x",
+          "a": "left_shoulder",
+          "b": "right_shoulder"
+        },
+        "_frontalRatio": {
+          "type": "ratio",
+          "numerator": "_shoulderWidth",
+          "denominator": "_armLength"
+        }
+      },
+      "movementStateConfig": {
+        "primaryAngle": "externalRotation",
+        "direction": "INCREASING",
+        "restAngle": 18,
+        "peakAngle": 38,
+        "hysteresisDeg": 5,
+        "minStateFrames": 2,
+        "cooldownMs": 600,
+        "minRepDurationMs": 900,
+        "maxRepDurationMs": 15000,
+        "positioning": "Please move closer to the camera so your shoulders, elbows and hands are clearly visible.",
+        "cues": {
+          "IDLE": "Tuck your elbows in, forearms pointing at the camera, to begin.",
+          "UP": "Slowly rotate your forearm outwards.",
+          "GOING_DOWN": "Keep rotating outwards - elbow stays against your side.",
+          "DOWN": "Movement completed - now slowly return to the front.",
+          "GOING_UP": "Return your forearm to point forwards.",
+          "REP": "Repetition complete - forearms forward before the next one."
+        }
+      },
+      "postureRules": [
+        {
+          "code": "INCOMPLETE_ROM",
+          "angle": "externalRotation",
+          "when": "at_peak",
+          "min": 43,
+          "joint": "shoulder",
+          "message": "Move further - rotate your hand a little further out."
+        },
+        {
+          "code": "ELBOW_DRIFT",
+          "angle": "_upperArm",
+          "when": "always",
+          "max": 20,
+          "joint": "elbow",
+          "message": "Keep your elbow tucked against your side."
+        },
+        {
+          "code": "EXCESSIVE_MOVEMENT",
+          "angle": "_forearmLevel",
+          "when": "always",
+          "max": 0.45,
+          "joint": "elbow",
+          "message": "Keep your elbow bent to 90 degrees with your forearm level."
+        },
+        {
+          "gate": true,
+          "code": "ELBOW_DRIFT",
+          "angle": "_upperArm",
+          "max": 32,
+          "joint": "elbow",
+          "message": "Bring your elbow back against your side - rotate, do not lift. Counting is paused."
+        },
+        {
+          "gate": true,
+          "code": "WRONG_CAMERA_VIEW",
+          "angle": "_frontalRatio",
+          "min": 0.65,
+          "message": "Incorrect camera position - face the camera directly with both shoulders in view. Counting is paused."
+        }
+      ],
+      "minVisibility": 0.5,
+      "repCorrectnessThreshold": 70
+    }
+  },
+  "wall-arm-slides": {
+    "sideMode": "NONE",
+    "recommendedView": "FRONT",
+    "ruleConfig": {
+      "version": 1,
+      "requiredLandmarks": [
+        "left_shoulder",
+        "right_shoulder",
+        "left_elbow",
+        "right_elbow",
+        "left_wrist",
+        "right_wrist"
+      ],
+      "angleDefinitions": {
+        "leftArm": {
+          "type": "vertical",
+          "upper": "left_shoulder",
+          "lower": "left_elbow"
+        },
+        "rightArm": {
+          "type": "vertical",
+          "upper": "right_shoulder",
+          "lower": "right_elbow"
+        },
+        "armSlide": {
+          "type": "min",
+          "of": [
+            "leftArm",
+            "rightArm"
+          ],
+          "requireAll": true
+        },
+        "_higherArm": {
+          "type": "max",
+          "of": [
+            "leftArm",
+            "rightArm"
+          ]
+        },
+        "leftForearm": {
+          "type": "vertical",
+          "upper": "left_wrist",
+          "lower": "left_elbow"
+        },
+        "rightForearm": {
+          "type": "vertical",
+          "upper": "right_wrist",
+          "lower": "right_elbow"
+        },
+        "_forearm": {
+          "type": "max",
+          "of": [
+            "leftForearm",
+            "rightForearm"
+          ]
+        },
+        "_handGap": {
+          "type": "gap_y",
+          "a": "left_wrist",
+          "b": "right_wrist"
+        },
+        "_shoulderWidth": {
+          "type": "gap_x",
+          "a": "left_shoulder",
+          "b": "right_shoulder"
+        },
+        "_handLevel": {
+          "type": "ratio",
+          "numerator": "_handGap",
+          "denominator": "_shoulderWidth"
+        },
+        "_trunkTilt": {
+          "type": "vertical",
+          "upper": "mid_shoulder",
+          "lower": "mid_hip"
+        },
+        "_leftArmLength": {
+          "type": "distance",
+          "a": "left_shoulder",
+          "b": "left_elbow"
+        },
+        "_rightArmLength": {
+          "type": "distance",
+          "a": "right_shoulder",
+          "b": "right_elbow"
+        },
+        "_armLength": {
+          "type": "max",
+          "of": [
+            "_leftArmLength",
+            "_rightArmLength"
+          ]
+        },
+        "_frontalRatio": {
+          "type": "ratio",
+          "numerator": "_shoulderWidth",
+          "denominator": "_armLength"
+        }
+      },
+      "movementStateConfig": {
+        "primaryAngle": "armSlide",
+        "direction": "INCREASING",
+        "restAngle": 100,
+        "peakAngle": 135,
+        "hysteresisDeg": 8,
+        "minStateFrames": 2,
+        "cooldownMs": 700,
+        "minRepDurationMs": 1200,
+        "maxRepDurationMs": 20000,
+        "positioning": "Please adjust your position so your shoulders, elbows and hands stay clearly visible, including when your arms are raised.",
+        "cues": {
+          "IDLE": "Back against the wall, elbows at shoulder height, hands up, to begin.",
+          "UP": "Slowly slide both arms up the wall.",
+          "GOING_DOWN": "Keep sliding up - reach overhead.",
+          "DOWN": "Movement completed - now slide your arms back down.",
+          "GOING_UP": "Return your elbows to shoulder height.",
+          "REP": "Repetition complete - elbows at shoulder height before the next one."
+        }
+      },
+      "postureRules": [
+        {
+          "code": "INCOMPLETE_ROM",
+          "angle": "armSlide",
+          "when": "at_peak",
+          "min": 142,
+          "joint": "shoulder",
+          "message": "Move further - slide your arms a little higher."
+        },
+        {
+          "code": "ELBOW_DRIFT",
+          "angle": "_forearm",
+          "when": "always",
+          "max": 45,
+          "joint": "elbow",
+          "message": "Keep your hands above your elbows, forearms pointing up."
+        },
+        {
+          "code": "EXCESSIVE_MOVEMENT",
+          "angle": "armSlide",
+          "when": "at_rest",
+          "min": 55,
+          "joint": "elbow",
+          "message": "Do not drop your elbows - stop at about shoulder height."
+        },
+        {
+          "code": "ASYMMETRIC_LOAD",
+          "angle": "_handLevel",
+          "when": "always",
+          "max": 0.4,
+          "joint": "shoulder",
+          "message": "Slide both arms evenly - one hand is higher than the other."
+        },
+        {
+          "code": "TRUNK_COMPENSATION",
+          "angle": "_trunkTilt",
+          "when": "always",
+          "max": 10,
+          "joint": "trunk",
+          "message": "Keep your back flat on the wall - do not lean to one side."
+        },
+        {
+          "gate": true,
+          "code": "ELBOW_DRIFT",
+          "angle": "_forearm",
+          "max": 80,
+          "joint": "elbow",
+          "message": "Bend your elbows so your hands point up, above your elbows. Counting is paused."
+        },
+        {
+          "gate": true,
+          "code": "WRONG_CAMERA_VIEW",
+          "angle": "_frontalRatio",
+          "min": 0.65,
+          "message": "Incorrect camera position - face the camera directly with both shoulders in view. Counting is paused."
+        }
+      ],
+      "minVisibility": 0.5,
+      "repCorrectnessThreshold": 70
+    }
+  },
+  "sit-to-stand": {
+    "sideMode": "FACING",
+    "recommendedView": "SIDE",
+    "ruleConfig": {
+      "version": 1,
+      "requiredLandmarks": [
+        "{side}_shoulder",
+        "{side}_hip",
+        "{side}_knee",
+        "{side}_ankle"
+      ],
+      "angleDefinitions": {
+        "knee": {
+          "type": "joint",
+          "a": "{side}_hip",
+          "b": "{side}_knee",
+          "c": "{side}_ankle"
+        },
+        "hip": {
+          "type": "joint",
+          "a": "{side}_shoulder",
+          "b": "{side}_hip",
+          "c": "{side}_knee"
+        },
+        "trunkLean": {
+          "type": "vertical",
+          "upper": "{side}_shoulder",
+          "lower": "{side}_hip"
+        },
+        "_standing": {
+          "type": "min",
+          "of": [
+            "knee",
+            "hip"
+          ],
+          "requireAll": true
+        },
+        "_shoulderWidth": {
+          "type": "gap_x",
+          "a": "left_shoulder",
+          "b": "right_shoulder"
+        },
+        "_torsoLength": {
+          "type": "distance",
+          "a": "{side}_shoulder",
+          "b": "{side}_hip"
+        },
+        "_frontalRatio": {
+          "type": "ratio",
+          "numerator": "_shoulderWidth",
+          "denominator": "_torsoLength"
+        },
+        "_facingGap": {
+          "type": "confidence_gap",
+          "subject": [
+            "{side}_shoulder",
+            "{side}_hip",
+            "{side}_knee"
+          ],
+          "other": [
+            "{other}_shoulder",
+            "{other}_hip",
+            "{other}_knee"
+          ]
+        }
+      },
+      "movementStateConfig": {
+        "primaryAngle": "_standing",
+        "direction": "INCREASING",
+        "restAngle": 115,
+        "peakAngle": 150,
+        "hysteresisDeg": 8,
+        "minStateFrames": 2,
+        "cooldownMs": 800,
+        "minRepDurationMs": 1200,
+        "maxRepDurationMs": 20000,
+        "positioning": "Please move slightly away from the camera so your entire body and the chair are visible.",
+        "cues": {
+          "IDLE": "Sit on the chair, {side} side towards the camera, to begin.",
+          "UP": "Lean slightly forward and stand up.",
+          "GOING_DOWN": "Keep rising - stand up fully.",
+          "DOWN": "Movement completed - now slowly sit back down.",
+          "GOING_UP": "Lower yourself slowly onto the chair.",
+          "REP": "Repetition complete - sit fully before the next one."
+        }
+      },
+      "postureRules": [
+        {
+          "code": "INCOMPLETE_ROM",
+          "angle": "_standing",
+          "when": "at_peak",
+          "min": 158,
+          "joint": "hip",
+          "message": "Stand up fully - straighten your hips and knees."
+        },
+        {
+          "code": "TRUNK_LEAN",
+          "angle": "trunkLean",
+          "when": "always",
+          "max": 55,
+          "joint": "trunk",
+          "message": "Do not bend so far forward - push up through your legs."
+        },
+        {
+          "gate": true,
+          "code": "WRONG_CAMERA_VIEW",
+          "angle": "_frontalRatio",
+          "max": 0.45,
+          "message": "Incorrect camera position - stand side-on, with your {side} shoulder pointing at the camera. Counting is paused."
+        },
+        {
+          "gate": true,
+          "code": "WRONG_SIDE_FACING",
+          "angle": "_facingGap",
+          "max": 0.2,
+          "message": "Turn around - your {side} side must face the camera for the sit-to-stand. Counting is paused."
+        }
+      ],
+      "minVisibility": 0.5,
+      "repCorrectnessThreshold": 70
+    }
+  },
+  "heel-to-toe-raises": {
+    "sideMode": "FACING",
+    "recommendedView": "SIDE",
+    "ruleConfig": {
+      "version": 1,
+      "requiredLandmarks": [
+        "{side}_hip",
+        "{side}_knee",
+        "{side}_ankle"
+      ],
+      "angleDefinitions": {
+        "knee": {
+          "type": "joint",
+          "a": "{side}_hip",
+          "b": "{side}_knee",
+          "c": "{side}_ankle"
+        },
+        "_ankleRise": {
+          "type": "rise",
+          "point": "{side}_ankle",
+          "over": [
+            "{side}_hip",
+            "{side}_ankle"
+          ],
+          "resetAbove": 0.16
+        },
+        "_hipRise": {
+          "type": "rise",
+          "point": "{side}_hip",
+          "over": [
+            "{side}_hip",
+            "{side}_ankle"
+          ],
+          "resetAbove": 0.16
+        },
+        "_heelRaise": {
+          "type": "min",
+          "of": [
+            "_ankleRise",
+            "_hipRise"
+          ],
+          "requireAll": true
+        },
+        "_hipWidth": {
+          "type": "gap_x",
+          "a": "left_hip",
+          "b": "right_hip"
+        },
+        "_thighLength": {
+          "type": "distance",
+          "a": "{side}_hip",
+          "b": "{side}_knee"
+        },
+        "_frontalRatio": {
+          "type": "ratio",
+          "numerator": "_hipWidth",
+          "denominator": "_thighLength"
+        },
+        "_facingGap": {
+          "type": "confidence_gap",
+          "subject": [
+            "{side}_hip",
+            "{side}_knee",
+            "{side}_ankle"
+          ],
+          "other": [
+            "{other}_hip",
+            "{other}_knee",
+            "{other}_ankle"
+          ]
+        },
+        "_trunkLean": {
+          "type": "vertical",
+          "upper": "{side}_shoulder",
+          "lower": "{side}_hip"
+        }
+      },
+      "movementStateConfig": {
+        "primaryAngle": "_heelRaise",
+        "direction": "INCREASING",
+        "restAngle": 0.015,
+        "peakAngle": 0.035,
+        "hysteresisDeg": 0.006,
+        "minStateFrames": 2,
+        "cooldownMs": 800,
+        "minRepDurationMs": 900,
+        "maxRepDurationMs": 10000,
+        "positioning": "Please position yourself so your hips, knees and ankles are visible.",
+        "cues": {
+          "IDLE": "Stand still with your feet flat, {side} side towards the camera.",
+          "UP": "Slowly lift your heels and rise onto your toes.",
+          "GOING_DOWN": "Keep rising - lift your heels higher.",
+          "DOWN": "Movement completed - now slowly lower your heels.",
+          "GOING_UP": "Lower your heels with control.",
+          "REP": "Repetition complete - lift your toes briefly, then place your feet flat."
+        }
+      },
+      "postureRules": [
+        {
+          "code": "INCOMPLETE_ROM",
+          "angle": "_heelRaise",
+          "when": "at_peak",
+          "min": 0.042,
+          "joint": "ankle",
+          "message": "Move further - lift your heels a little higher."
+        },
+        {
+          "code": "KNEE_FLEXED",
+          "angle": "knee",
+          "when": "always",
+          "min": 155,
+          "joint": "knee",
+          "message": "Keep your knees straight - lift with your ankles."
+        },
+        {
+          "code": "LOSS_OF_BALANCE",
+          "angle": "_trunkLean",
+          "when": "always",
+          "max": 15,
+          "joint": "trunk",
+          "message": "Stay upright - hold a wall or chair for balance."
+        },
+        {
+          "gate": true,
+          "code": "WRONG_CAMERA_VIEW",
+          "angle": "_frontalRatio",
+          "max": 0.42,
+          "message": "Incorrect camera position - stand side-on, with your {side} hip pointing at the camera. Counting is paused."
+        },
+        {
+          "gate": true,
+          "code": "WRONG_SIDE_FACING",
+          "angle": "_facingGap",
+          "max": 0.2,
+          "message": "Turn around - your {side} side must face the camera for the heel raise. Counting is paused."
+        }
+      ],
+      "minVisibility": 0.5,
+      "repCorrectnessThreshold": 70
+    }
+  }
+}

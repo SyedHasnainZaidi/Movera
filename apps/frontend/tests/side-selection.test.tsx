@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssignmentDetail, PoseUpdateData } from '../src/types/api';
 import { FeedbackBanner } from '../src/features/session/SessionHud';
-import { withSide } from '../src/lib/side';
+import { sideQuestion, withSide } from '../src/lib/side';
 
 /**
  * Choosing a side for a side-specific exercise.
@@ -251,5 +251,20 @@ describe('withSide', () => {
     expect(withSide('Elbow Extension', 'LEFT')).toBe('Elbow Extension (left)');
     expect(withSide('Bodyweight Squat', null)).toBe('Bodyweight Squat');
     expect(withSide('Bodyweight Squat', undefined)).toBe('Bodyweight Squat');
+  });
+});
+
+describe('side question wording', () => {
+  it('asks a rotation which way to turn, and leaves bends unchanged', () => {
+    expect(sideQuestion('DIRECTION', 'Seated Trunk Rotation')).toBe(
+      'Which way will you turn?',
+    );
+    expect(sideQuestion('DIRECTION', 'Standing Side Bends')).toBe(
+      'Which way will you bend?',
+    );
+    expect(sideQuestion('DIRECTION')).toBe('Which way will you bend?');
+    expect(sideQuestion('LIMB', 'Shoulder External Rotation')).toBe(
+      'Which side are you exercising?',
+    );
   });
 });

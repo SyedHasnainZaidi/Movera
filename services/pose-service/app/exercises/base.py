@@ -27,6 +27,7 @@ needs a genuinely novel rule that cannot be expressed declaratively.
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Mapping, Optional, Sequence
@@ -58,6 +59,7 @@ from app.geometry.angles import (
 from app.geometry.smoothing import AngleSmoother, AngleTracker
 from app.landmarks.registry import Keypoint, Landmark, PoseFrame, parse_landmark
 from app.state.hold import HoldSnapshot, HoldTracker
+from app.state.resting import RestingLevel
 from app.state.movement import (
     Direction,
     MovementConfig,
@@ -107,6 +109,31 @@ VIRTUAL_POINTS: Mapping[str, tuple[Landmark, Landmark]] = {
     "mid_knee": (Landmark.LEFT_KNEE, Landmark.RIGHT_KNEE),
     "mid_ankle": (Landmark.LEFT_ANKLE, Landmark.RIGHT_ANKLE),
 }
+
+
+def _in_dependency_order(
+    combined: list[tuple[str, Mapping[str, Any]]],
+) -> list[tuple[str, Mapping[str, Any]]]:
+    """Combined angles, each after any other combined angle it is built from.
+
+    The order written in the config cannot be relied on: PostgreSQL `jsonb`
+    does not preserve key order. Without such a chain the order is unchanged.
+    """
+    ordered: list[tuple[str, Mapping[str, Any]]] = []
+    pending = list(combined)
+    while pending:
+        waiting = {name for name, _ in pending}
+        ready = [
+            (name, d)
+            for name, d in pending
+            if not waiting
+            & {str(r) for r in (*d.get("of", ()), d.get("numerator"), d.get("denominator"))}
+        ]
+        # Nothing ready means a circular definition: evaluate as written, which
+        # leaves the circular angles unmeasurable rather than looping forever.
+        ordered += ready or pending
+        pending = [item for item in pending if item not in ready] if ready else []
+    return ordered
 
 
 def _ratio(numerator: Optional[float], denominator: Optional[float]) -> Optional[float]:
@@ -166,6 +193,10 @@ class RuleConfig:
     #: "IDLE") plus "REP" for the frame a repetition completes. Optional:
     #: exercises without cues fall back to the HUD's generic encouragement.
     cues: Mapping[str, str] = field(default_factory=dict)
+    #: How to reposition when a required landmark is not visible, e.g. "Move
+    #: closer so your shoulders and hands are visible". Optional: exercises
+    #: without it keep the general full-body wording.
+    positioning: Optional[str] = None
 
     @property
     def counts_reps(self) -> bool:
@@ -222,6 +253,11 @@ class RuleConfig:
                     (raw_movement or {}).get("cues") or {}
                 ).items()
             },
+            positioning=(
+                str(raw_movement["positioning"])
+                if raw_movement and raw_movement.get("positioning")
+                else None
+            ),
         )
 
 
@@ -401,6 +437,9 @@ class BaseExerciseAnalyzer:
             config=config.movement, rep_count=initial_rep_count
         )
         self.accumulator = RepAccumulator()
+        #: Resting levels for the measurement types that need one, by angle
+        #: name. Empty for every exercise that uses none.
+        self._resting: dict[str, RestingLevel] = {}
 
         # HOLD exercises accumulate into the same RepAccumulator, but it is
         # never flushed: with no repetitions to divide the session into, the
@@ -476,7 +515,9 @@ class BaseExerciseAnalyzer:
 
     # -- angle computation --------------------------------------------------
 
-    def compute_angles(self, frame: PoseFrame) -> dict[str, Optional[float]]:
+    def compute_angles(
+        self, frame: PoseFrame, now: Optional[float] = None
+    ) -> dict[str, Optional[float]]:
         """Evaluate every angle declared in the rule config.
 
         Supported definition types:
@@ -493,6 +534,13 @@ class BaseExerciseAnalyzer:
           confidence_gap - mean keypoint confidence of ``other`` minus that
                      of ``subject``. Positive = the other side is the one
                      the camera sees more clearly.
+          projected_angle - rotation of a segment out of the picture plane,
+                     estimated from how long it appears. See _projected_angle.
+          rise     - how far a point has lifted above its own resting height,
+                     as a fraction of a body length. See _rise.
+
+        A combining type with ``"requireAll": true`` is unmeasurable unless
+        every part is; by default it uses whichever parts were seen.
 
         Names beginning with an underscore are INTERNAL measurements (ratios,
         confidence gaps): rules may test them, but they are not shown to the
@@ -500,6 +548,7 @@ class BaseExerciseAnalyzer:
         angles and would be shown with a degree sign.
         """
         results: dict[str, Optional[float]] = {}
+        now = now if now is not None else time.monotonic()
 
         # Two passes so a combining type can reference angles defined after it.
         deferred: list[tuple[str, Mapping[str, Any]]] = []
@@ -509,9 +558,15 @@ class BaseExerciseAnalyzer:
             if kind in COMBINING_TYPES:
                 deferred.append((name, definition))
                 continue
+            if kind == "projected_angle":
+                results[name] = self._projected_angle(frame, name, definition, now)
+                continue
+            if kind == "rise":
+                results[name] = self._rise(frame, name, definition, now)
+                continue
             results[name] = self._compute_single(frame, definition, kind)
 
-        for name, definition in deferred:
+        for name, definition in _in_dependency_order(deferred):
             kind = str(definition.get("type", "average"))
 
             if kind == "ratio":
@@ -524,7 +579,9 @@ class BaseExerciseAnalyzer:
             parts = [results.get(str(ref)) for ref in definition.get("of", [])]
             measured = [p for p in parts if p is not None]
 
-            if not measured:
+            if not measured or (
+                definition.get("requireAll") and len(measured) < len(parts)
+            ):
                 results[name] = None
             elif kind == "min":
                 results[name] = min(measured)
@@ -618,6 +675,83 @@ class BaseExerciseAnalyzer:
             )
 
         return None
+
+    def _projected_angle(
+        self,
+        frame: PoseFrame,
+        name: str,
+        definition: Mapping[str, Any],
+        now: float,
+    ) -> Optional[float]:
+        """Rotation towards or away from the camera, from apparent length.
+
+        A 2-D detector has no depth, but a segment turning out of the picture
+        plane looks shorter, and how much shorter gives the angle.
+
+        The extent a -> b is measured along ``direction`` ("down", or
+        [from, to] for the horizontal way from one landmark to another), then
+        divided by the length of ``over`` so distance from the camera cancels.
+        Its true length is ``length`` if given, else the patient's own resting
+        level. ``measure`` is "along" (0 deg = lying fully along the
+        direction) or "across" (0 deg = no extent in that direction, signed).
+        """
+        a = self._resolve_point(frame, str(definition["a"]))
+        b = self._resolve_point(frame, str(definition["b"]))
+        scale = euclidean_distance(*self._resolve_pair(frame, definition["over"]))
+        if a is None or b is None or not scale:
+            return None
+
+        direction = definition["direction"]
+        if direction == "down":
+            extent = (b.y - a.y) / scale
+        else:
+            start, end = self._resolve_pair(frame, direction)
+            if start is None or end is None:
+                return None
+            extent = math.copysign(1.0, end.x - start.x) * (b.x - a.x) / scale
+
+        length: Optional[float]
+        if definition.get("length") is not None:
+            length = float(definition["length"])
+        else:
+            length = self._resting.setdefault(name, RestingLevel()).push(extent, now)
+            # Too short to be the resting position (the patient has not yet
+            # stood square, or their arms are not down): not measurable yet.
+            if length is None or length < float(definition.get("minLength", 0.0)):
+                return None
+        if length <= 0:
+            return None
+
+        fraction = clamp(extent / length, -1.0, 1.0)
+        if definition.get("measure") == "across":
+            return math.degrees(math.asin(fraction))
+        return math.degrees(math.acos(fraction))
+
+    def _rise(
+        self,
+        frame: PoseFrame,
+        name: str,
+        definition: Mapping[str, Any],
+        now: float,
+    ) -> Optional[float]:
+        """Lift of ``point`` above its resting height, as a fraction of ``over``.
+
+        A change larger than ``resetAbove`` is the patient walking or the
+        camera moving, not the exercise: the resting height is learned again.
+        """
+        point = self._resolve_point(frame, str(definition["point"]))
+        scale = euclidean_distance(*self._resolve_pair(frame, definition["over"]))
+        if point is None or not scale:
+            return None
+        resting = self._resting.setdefault(name, RestingLevel())
+        level = resting.push(point.y, now)
+        if level is None:
+            return None
+        value = (level - point.y) / scale
+        if abs(value) > float(definition.get("resetAbove", math.inf)):
+            resting.clear()
+            return None
+        return value
 
     def _resolve_pair(
         self, frame: PoseFrame, names: Any
@@ -801,7 +935,12 @@ class BaseExerciseAnalyzer:
         errors: list[DetectedError] = []
 
         if people_detected == 0 or frame is None:
-            errors.append(build_error(ErrorCode.NO_PERSON_DETECTED))
+            errors.append(
+                build_error(
+                    ErrorCode.NO_PERSON_DETECTED,
+                    message_override=self.config.positioning,
+                )
+            )
             hold_snapshot: Optional[HoldSnapshot] = None
             if self.hold is not None:
                 # Nobody in frame is not a held position. The clock stops and
@@ -834,11 +973,14 @@ class BaseExerciseAnalyzer:
 
         visible, missing, confidence = self.check_visibility(frame)
         if not visible:
+            positioning = (
+                self.config.positioning or "Move back so your full body is visible"
+            ).rstrip(".")
             errors.append(
                 build_error(
                     ErrorCode.PARTIAL_BODY_VISIBLE,
                     message_override=(
-                        "Move back so your full body is visible "
+                        f"{positioning} "
                         f"(cannot see: {', '.join(m.replace('_', ' ') for m in missing)})."
                     ),
                 )
@@ -846,7 +988,7 @@ class BaseExerciseAnalyzer:
         elif confidence < self.config.min_visibility + 0.15:
             errors.append(build_error(ErrorCode.LOW_CONFIDENCE, observed=confidence))
 
-        raw_angles = self.compute_angles(frame)
+        raw_angles = self.compute_angles(frame, now)
         smoothed: dict[str, Optional[float]] = {
             name: self.smoother.push(name, value)
             for name, value in raw_angles.items()
@@ -985,6 +1127,7 @@ class BaseExerciseAnalyzer:
     def reset_cycle(self) -> None:
         self.machine.reset_cycle()
         self.smoother.reset()
+        self._resting.clear()
         if self.hold is not None:
             # Break the streak but keep the accumulated seconds AND the running
             # session statistics: for a hold exercise the accumulator is the
